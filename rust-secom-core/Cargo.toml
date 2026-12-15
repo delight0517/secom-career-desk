@@ -1,0 +1,8 @@
+[package]
+name = "secom_core"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "secom_core"
+path = "src/main.rs"
