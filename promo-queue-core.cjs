@@ -10,6 +10,10 @@ const CHANNELS = {
   threads: (text) => `https://www.threads.net/intent/post?text=${encodeURIComponent(text)}`,
   everytime: () => 'https://everytime.kr/',
   daangn: () => 'https://www.daangn.com/',
+  showhn: () => 'https://news.ycombinator.com/submit',
+  producthunt: () => 'https://www.producthunt.com/',
+  alternativeto: () => 'https://alternativeto.net/',
+  mcpregistry: () => 'https://modelcontextprotocol.io/registry/quickstart',
 };
 const httpsUrl = (value) => (/^https:\/\/[^\s]+$/.test(value || '') ? value : null);
 const email = (value) => (/^[^\s@,;<>?&]+@[^\s@,;<>?&]+\.[^\s@,;<>?&]+$/.test(value || '') ? value : null);
