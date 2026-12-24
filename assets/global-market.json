@@ -2,27 +2,216 @@
   "checked": "2026-12-24",
   "note": "Public apps only. readiness is judged from the public README, not from running the app UI.",
   "countries": {
-    "US": { "name": "미국", "language": "en", "timeZone": "America/New_York", "email": "광고 메일은 보낸 곳·광고 표시·우편 주소·수신거부가 필요해요 (CAN-SPAM).", "source": "https://www.ftc.gov/business-guidance/resources/CAN-SPAM-act-compliance-guide-business" },
-    "GB": { "name": "영국", "language": "en", "timeZone": "Europe/London", "email": "개인에게 광고 메일은 사전 동의가 원칙이에요 (PECR).", "source": "https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guidance-on-direct-marketing-using-electronic-mail/" },
-    "DE": { "name": "독일 (EU)", "language": "en", "timeZone": "Europe/Berlin", "email": "개인에게 광고 메일은 사전 동의가 원칙이에요 (ePrivacy 지침 13조).", "source": "https://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=CONSLEG%3A2002L0058%3A20091219%3AEN%3APDF" }
+    "US": {
+      "name": "미국",
+      "language": "en",
+      "timeZone": "America/New_York",
+      "email": "광고 메일은 보낸 곳·광고 표시·우편 주소·수신거부가 필요해요 (CAN-SPAM).",
+      "source": "https://www.ftc.gov/business-guidance/resources/CAN-SPAM-act-compliance-guide-business",
+      "phone": "광고 문자·자동 전화·AI 음성은 사전 서면 동의가 있어야 해요. 수신거부는 10영업일 안에 반영.",
+      "phoneSource": "https://www.law.cornell.edu/cfr/text/47/64.1200"
+    },
+    "GB": {
+      "name": "영국",
+      "language": "en",
+      "timeZone": "Europe/London",
+      "email": "개인에게 광고 메일은 사전 동의가 원칙이에요 (PECR).",
+      "source": "https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guidance-on-direct-marketing-using-electronic-mail/",
+      "phone": "광고 문자는 동의가 원칙. 상담원 전화는 TPS 등록·거부한 번호를 빼고, 번호와 이름을 밝혀야 해요.",
+      "phoneSource": "https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guidance-on-direct-marketing-using-live-calls/what-are-the-rules-on-live-direct-marketing-calls/"
+    },
+    "DE": {
+      "name": "독일 (EU)",
+      "language": "en",
+      "timeZone": "Europe/Berlin",
+      "email": "개인에게 광고 메일은 사전 동의가 원칙이에요 (ePrivacy 지침 13조).",
+      "source": "https://eur-lex.europa.eu/LexUriServ/LexUriServ.do?uri=CONSLEG%3A2002L0058%3A20091219%3AEN%3APDF",
+      "phone": "전화 규정은 아직 확인 못 했어요. 동의받은 곳에만 연락하세요.",
+      "phoneSource": ""
+    }
   },
   "channels": {
-    "showhn": { "name": "Show HN", "url": "https://news.ycombinator.com/submit", "rule": "바로 써 볼 수 있는 것만. 추천·댓글 부탁 금지. 문안은 내 말로 다듬어 올리기.", "source": "https://news.ycombinator.com/showhn.html" },
-    "producthunt": { "name": "Product Hunt", "url": "https://www.producthunt.com/", "rule": "업보트 부탁·대가 금지. 써 보고 의견 달라고만.", "source": "https://help.producthunt.com/en/articles/17734384-5-how-to-promote-your-launch-and-what-to-avoid" },
-    "alternativeto": { "name": "AlternativeTo", "url": "https://alternativeto.net/", "rule": "출시된 영어 지원 앱만. 일반 등록은 무료(대기 길음), 빠른 심사는 유료.", "source": "https://alternativeto.net/faq" },
-    "mcpregistry": { "name": "MCP Registry", "url": "https://modelcontextprotocol.io/registry/quickstart", "rule": "npm 계정과 npm 배포가 먼저 필요해요(계정은 직접).", "source": "https://modelcontextprotocol.io/registry/quickstart" }
+    "showhn": {
+      "name": "Show HN",
+      "url": "https://news.ycombinator.com/submit",
+      "rule": "바로 써 볼 수 있는 것만. 추천·댓글 부탁 금지. 문안은 내 말로 다듬어 올리기.",
+      "source": "https://news.ycombinator.com/showhn.html"
+    },
+    "producthunt": {
+      "name": "Product Hunt",
+      "url": "https://www.producthunt.com/",
+      "rule": "업보트 부탁·대가 금지. 써 보고 의견 달라고만.",
+      "source": "https://help.producthunt.com/en/articles/17734384-5-how-to-promote-your-launch-and-what-to-avoid"
+    },
+    "alternativeto": {
+      "name": "AlternativeTo",
+      "url": "https://alternativeto.net/",
+      "rule": "출시된 영어 지원 앱만. 일반 등록은 무료(대기 길음), 빠른 심사는 유료.",
+      "source": "https://alternativeto.net/faq"
+    },
+    "mcpregistry": {
+      "name": "MCP Registry",
+      "url": "https://modelcontextprotocol.io/registry/quickstart",
+      "rule": "npm 계정과 npm 배포가 먼저 필요해요(계정은 직접).",
+      "source": "https://modelcontextprotocol.io/registry/quickstart"
+    },
+    "unrealforum": {
+      "name": "Unreal 포럼",
+      "url": "https://forums.unrealengine.com/t/forum-rules-code-of-conduct",
+      "rule": "언리얼과 관련 없는 글·도배 금지. 홍보 전용 규정은 명시돼 있지 않아 올리기 전에 게시판 안내를 확인.",
+      "source": "https://forums.unrealengine.com/t/forum-rules-code-of-conduct"
+    },
+    "blenderartists": {
+      "name": "Blender Artists",
+      "url": "https://blenderartists.org/t/our-new-policy-on-commercial-posts/1131607",
+      "rule": "평소 참여하는 회원이 상업 글은 한 달에 하나.",
+      "source": "https://blenderartists.org/t/our-new-policy-on-commercial-posts/1131607"
+    }
   },
   "apps": [
-    { "id": "moasis-mcp", "name": "Moasis MCP", "readiness": "ready", "audience": "AI 에이전트로 앱을 출시하는 개발자", "repo": "delight0517/moasis-mcp", "countries": ["US", "GB", "DE"], "channels": ["showhn", "mcpregistry"], "title": "Moasis MCP – track app releases and blockers with your AI agent", "pitch": "An open-source MCP server that keeps a release checklist, blockers and artifacts for each app, so an AI agent can pick up where it left off. I built it for my own releases and would like feedback." },
-    { "id": "unreal-web-toolkit", "name": "Unreal web conversion tools", "readiness": "ready", "audience": "언리얼 에셋을 웹으로 옮기려는 개발자·테크니컬 아티스트", "repo": "delight0517/unreal-web-conversion-toolkit", "countries": ["US", "GB", "DE"], "channels": ["showhn"], "title": "Scripts to move your own Unreal assets to the web", "pitch": "MIT-licensed scripts that inventory Unreal assets and export audio, meshes and animations as WAV and GLB. Some materials and blueprints still need manual work." },
-    { "id": "ue-asset-atlas", "name": "UE Asset Atlas", "readiness": "ready", "audience": "언리얼·블렌더를 함께 쓰는 소규모 3D 팀", "repo": "delight0517/ue-asset-atlas", "countries": ["US", "GB", "DE"], "channels": ["alternativeto", "producthunt"], "title": "A small asset catalog for Unreal Engine teams", "pitch": "Keeps a project's asset index, TODOs, Blender and Substance Painter sources and Unreal previews connected without copying assets. Source-only plugin for UE 5.8 on Windows, still evolving." },
-    { "id": "focusfense", "name": "FocusFense", "readiness": "ready", "audience": "Windows에서 게임·화면 시간을 막고 싶은 학생·직장인", "repo": "delight0517/FocusFense-Downloads", "countries": ["US", "GB", "DE"], "channels": ["producthunt", "alternativeto"], "title": "FocusFense – block games and distractions on Windows", "pitch": "A Windows focus app that blocks games and screen time, with a Pomodoro timer. Free to download for noncommercial use. Tell me where it gets in your way." },
-    { "id": "3f-browser", "name": "3F.Browser", "readiness": "ready", "audience": "MCP로 브라우저를 맡기려는 AI 도구 사용자", "repo": "delight0517/3F.Browser", "countries": ["US", "GB", "DE"], "channels": ["showhn", "alternativeto"], "title": "3F.Browser – an open-source Windows browser your AI agent can drive over MCP", "pitch": "A Chromium-based Windows browser with a local MCP server, so agents can read and click pages while you keep control. Feedback from MCP users is welcome." },
-    { "id": "ai-educational-book", "name": "AI Educational Book", "readiness": "ready", "audience": "읽고 쓴 것을 복습하려는 학습자", "repo": "delight0517/ai-educational-book", "countries": ["US", "GB"], "channels": ["alternativeto", "producthunt"], "title": "AI Educational Book – a Windows reading and writing study app", "pitch": "A desktop app for reading, writing notes and coming back to them later. One Windows installer. I am looking for first readers and honest feedback." },
-    { "id": "virtual-display", "name": "AI Virtual Display Manager", "readiness": "later", "why": "아직 시험판이라 안정 버전이 나온 뒤에" },
-    { "id": "key-harbor", "name": "Key Harbor", "readiness": "translate", "why": "설명 절반이 한국어" },
-    { "id": "pomodoro", "name": "뽀모도로", "readiness": "translate", "why": "설명 대부분이 한국어" },
-    { "id": "room-inventory", "name": "Room Inventory Map", "readiness": "translate", "why": "설명과 화면이 한국어" },
-    { "id": "game-council", "name": "Game Council Studio", "readiness": "translate", "why": "설명과 화면이 한국어" }
+    {
+      "id": "moasis-mcp",
+      "name": "Moasis MCP",
+      "readiness": "ready",
+      "audience": "AI 에이전트로 앱을 출시하는 개발자",
+      "repo": "delight0517/moasis-mcp",
+      "countries": [
+        "US",
+        "GB",
+        "DE"
+      ],
+      "channels": [
+        "showhn",
+        "mcpregistry"
+      ],
+      "title": "Moasis MCP – track app releases and blockers with your AI agent",
+      "pitch": "An open-source MCP server that keeps a release checklist, blockers and artifacts for each app, so an AI agent can pick up where it left off. I built it for my own releases and would like feedback."
+    },
+    {
+      "id": "unreal-web-toolkit",
+      "name": "Unreal web conversion tools",
+      "readiness": "ready",
+      "audience": "언리얼 에셋을 웹으로 옮기려는 개발자·테크니컬 아티스트",
+      "repo": "delight0517/unreal-web-conversion-toolkit",
+      "countries": [
+        "US",
+        "GB",
+        "DE"
+      ],
+      "channels": [
+        "showhn"
+      ],
+      "title": "Scripts to move your own Unreal assets to the web",
+      "pitch": "MIT-licensed scripts that inventory Unreal assets and export audio, meshes and animations as WAV and GLB. Some materials and blueprints still need manual work.",
+      "communities": [
+        "unrealforum"
+      ]
+    },
+    {
+      "id": "ue-asset-atlas",
+      "name": "UE Asset Atlas",
+      "readiness": "ready",
+      "audience": "언리얼·블렌더를 함께 쓰는 소규모 3D 팀",
+      "repo": "delight0517/ue-asset-atlas",
+      "countries": [
+        "US",
+        "GB",
+        "DE"
+      ],
+      "channels": [
+        "alternativeto",
+        "producthunt"
+      ],
+      "title": "A small asset catalog for Unreal Engine teams",
+      "pitch": "Keeps a project's asset index, TODOs, Blender and Substance Painter sources and Unreal previews connected without copying assets. Source-only plugin for UE 5.8 on Windows, still evolving.",
+      "communities": [
+        "unrealforum",
+        "blenderartists"
+      ]
+    },
+    {
+      "id": "focusfense",
+      "name": "FocusFense",
+      "readiness": "ready",
+      "audience": "Windows에서 게임·화면 시간을 막고 싶은 학생·직장인",
+      "repo": "delight0517/FocusFense-Downloads",
+      "countries": [
+        "US",
+        "GB",
+        "DE"
+      ],
+      "channels": [
+        "producthunt",
+        "alternativeto"
+      ],
+      "title": "FocusFense – block games and distractions on Windows",
+      "pitch": "A Windows focus app that blocks games and screen time, with a Pomodoro timer. Free to download for noncommercial use. Tell me where it gets in your way.",
+      "discord": "README에 있는 기존 FocusFense 디스코드(#feedback-ideas, #bug-reports)를 써요."
+    },
+    {
+      "id": "3f-browser",
+      "name": "3F.Browser",
+      "readiness": "ready",
+      "audience": "MCP로 브라우저를 맡기려는 AI 도구 사용자",
+      "repo": "delight0517/3F.Browser",
+      "countries": [
+        "US",
+        "GB",
+        "DE"
+      ],
+      "channels": [
+        "showhn",
+        "alternativeto"
+      ],
+      "title": "3F.Browser – an open-source Windows browser your AI agent can drive over MCP",
+      "pitch": "A Chromium-based Windows browser with a local MCP server, so agents can read and click pages while you keep control. Feedback from MCP users is welcome."
+    },
+    {
+      "id": "ai-educational-book",
+      "name": "AI Educational Book",
+      "readiness": "ready",
+      "audience": "읽고 쓴 것을 복습하려는 학습자",
+      "repo": "delight0517/ai-educational-book",
+      "countries": [
+        "US",
+        "GB"
+      ],
+      "channels": [
+        "alternativeto",
+        "producthunt"
+      ],
+      "title": "AI Educational Book – a Windows reading and writing study app",
+      "pitch": "A desktop app for reading, writing notes and coming back to them later. One Windows installer. I am looking for first readers and honest feedback."
+    },
+    {
+      "id": "virtual-display",
+      "name": "AI Virtual Display Manager",
+      "readiness": "later",
+      "why": "아직 시험판이라 안정 버전이 나온 뒤에"
+    },
+    {
+      "id": "key-harbor",
+      "name": "Key Harbor",
+      "readiness": "translate",
+      "why": "설명 절반이 한국어"
+    },
+    {
+      "id": "pomodoro",
+      "name": "뽀모도로",
+      "readiness": "translate",
+      "why": "설명 대부분이 한국어"
+    },
+    {
+      "id": "room-inventory",
+      "name": "Room Inventory Map",
+      "readiness": "translate",
+      "why": "설명과 화면이 한국어"
+    },
+    {
+      "id": "game-council",
+      "name": "Game Council Studio",
+      "readiness": "translate",
+      "why": "설명과 화면이 한국어"
+    }
   ]
 }

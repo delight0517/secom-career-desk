@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('secomDesktop', {
   getGlobal: () => ipcRenderer.invoke('global:get'),
   recordGlobal: (row) => ipcRenderer.invoke('global:record', row),
   addGlobalContact: (contact) => ipcRenderer.invoke('global:contact', contact),
+  outreachText: (address, input) => ipcRenderer.invoke('global:outreach', address, input),
+  addFeedback: (input) => ipcRenderer.invoke('global:feedback', input),
   unsubscribeGlobal: (email) => ipcRenderer.invoke('global:unsubscribe', email),
   getSales: () => ipcRenderer.invoke('sales:get'),
   setSalesSender: (sender) => ipcRenderer.invoke('sales:sender', sender),

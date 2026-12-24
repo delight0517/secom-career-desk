@@ -5,7 +5,7 @@ const queue = require('../promo-queue-core.cjs');
 const market = require('../assets/global-market.json');
 
 const now = Date.parse('2026-12-24T12:00:00Z');
-const blank = () => ({ results: [], contacts: [], downloads: [] });
+const blank = () => ({ results: [], contacts: [], downloads: [], feedback: [] });
 
 test('every English draft reaches the approval queue and waits there', () => {
   const drafts = global_.drafts();
@@ -40,4 +40,24 @@ test('download counts are stored once a day and failures are skipped', async () 
   const twice = await global_.collectDownloads(once, fetchJson, now);
   assert.equal(twice.downloads.length, once.downloads.length);
   assert.ok(once.downloads.every((d) => d.total === 7 && d.app !== 'Moasis MCP'));
+});
+
+test('call and text drafts need consent, daytime there, and stop after unsubscribe', () => {
+  const state = global_.addContact(blank(), { address: '+1 (212) 555-0100', country: 'US', consentHow: 'signed web form' }, now);
+  const who = { app: 'FocusFense', sender: 'Kim' };
+  const day = Date.parse('2026-12-24T17:00:00Z'); // 12:00 in New York
+  const night = Date.parse('2026-12-24T07:00:00Z'); // 02:00 in New York
+  assert.match(global_.outreachText(state, '+12125550100', who, day), /Reply STOP/);
+  assert.throws(() => global_.outreachText(state, '+12125550100', who, night), /밤/);
+  assert.throws(() => global_.outreachText(state, '+19995550100', who, day), /동의/);
+  assert.throws(() => global_.outreachText(global_.unsubscribe(state, '+12125550100', now), '+12125550100', who, day), /수신거부/);
+});
+
+test('feedback is tagged without AI, not duplicated, and issues skip pull requests', async () => {
+  let state = global_.addFeedback(blank(), { app: 'FocusFense', text: 'It crashes on start\nPlease add dark mode\nIt crashes on start' }, now);
+  state = global_.addFeedback(state, { app: 'FocusFense', text: 'It crashes on start' }, now);
+  assert.deepEqual(state.feedback.map((f) => f.tag), ['버그', '요청']);
+  const withIssues = await global_.collectIssues(blank(), async () => [{ number: 1, title: 'refund?' }, { number: 2, title: 'a PR', pull_request: {} }], now);
+  assert.ok(withIssues.feedback.every((f) => f.tag === '결제' && f.text === '#1 refund?'));
+  assert.match(global_.digest(withIssues, now).body, /새 피드백 \d+건/);
 });

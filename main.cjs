@@ -2068,12 +2068,42 @@ ipcMain.handle('global:get', () => globalCore.view(globalCore.load(globalFile())
 ipcMain.handle('global:record', (_event, row) => globalChange((state) => globalCore.record(state, row || {})));
 ipcMain.handle('global:contact', (_event, contact) => globalChange((state) => globalCore.addContact(state, contact || {})));
 ipcMain.handle('global:unsubscribe', (_event, email) => globalChange((state) => globalCore.unsubscribe(state, String(email))));
+// PC agents read feedback from this file; no AI call and no token.
+const writeFeedbackInbox = (state) => {
+  try {
+    globalCore.save(path.join(path.dirname(require('./app-catalog-core.cjs').catalogPath()), 'feedback_inbox.json'), { items: state.feedback });
+  } catch (error) {
+    console.error('feedback inbox', error.message);
+  }
+};
+ipcMain.handle('global:outreach', (_event, address, input) => globalCore.outreachText(globalCore.load(globalFile()), String(address), input || {}));
+ipcMain.handle('global:feedback', (_event, input) => globalChange((state) => {
+  const next = globalCore.addFeedback(state, input || {});
+  writeFeedbackInbox(next);
+  return next;
+}));
+let lastDigestDay = '';
+const showDailyDigest = () => {
+  const now = new Date();
+  if (now.getHours() !== 18 || lastDigestDay === now.toDateString() || !Notification.isSupported()) return;
+  lastDigestDay = now.toDateString();
+  try { new Notification(globalCore.digest(globalCore.load(globalFile()))).show(); } catch (error) { console.error('digest', error.message); }
+};
+app.whenReady().then(() => {
+  if (!hiddenSmokeRequested) setInterval(showDailyDigest, 10 * 60 * 1000).unref();
+});
 const collectGlobalDownloads = async () => {
   try {
     const fetchJson = async (url) => (await fetch(url, { headers: { 'User-Agent': 'secom-career-desk' }, signal: AbortSignal.timeout(20000) })).json();
     const { downloads } = await globalCore.collectDownloads(globalCore.load(globalFile()), fetchJson);
     // Re-read so entries typed while the requests ran are kept.
     globalCore.save(globalFile(), { ...globalCore.load(globalFile()), downloads });
+    const issues = (await globalCore.collectIssues(globalCore.load(globalFile()), fetchJson)).feedback;
+    const latest = globalCore.load(globalFile());
+    const known = new Set(latest.feedback.map((f) => `${f.app}|${f.text}`));
+    const merged = { ...latest, feedback: [...latest.feedback, ...issues.filter((f) => !known.has(`${f.app}|${f.text}`))].slice(-1000) };
+    globalCore.save(globalFile(), merged);
+    writeFeedbackInbox(merged);
   } catch (error) {
     console.error('global downloads', error.message);
   }
