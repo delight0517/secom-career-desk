@@ -28,7 +28,7 @@ const { createGoogleWorkspaceService } = require('./google-workspace-service.cjs
 const { getLiveUpdateBlocker } = require('./evolution/live-update-guard.cjs');
 const { OnlyChatRouterClient } = require('./providers/only-chat-router-client.cjs');
 const officeParser = require('officeparser');
-const { readAppCatalog, readPromoDrafts, blockerReminder } = require('./app-catalog-core.cjs');
+const { readAppCatalog, readPromoDrafts, readWorkInbox, blockerReminder } = require('./app-catalog-core.cjs');
 const promoQueueCore = require('./promo-queue-core.cjs');
 const { createClassCalendarService } = require('./calendar-reminder-core.cjs');
 const { isSafeOfficialSource, parseExamScheduleNotice, extractOfficialAttachmentUrls, parseExamScheduleOfficeAst } = require('./exam-schedule-core.cjs');
@@ -2052,7 +2052,7 @@ ipcMain.handle('app-catalog:get', () => readAppCatalog());
 ipcMain.handle('app-catalog:drafts', () => readPromoDrafts());
 // Promo queue. Secom opens the site with the approved text copied; the person presses 등록.
 const promoQueueFile = () => path.join(app.getPath('userData'), 'secom-promo-queue.json');
-const promoQueue = () => promoQueueCore.sync(promoQueueCore.load(promoQueueFile()), readPromoDrafts());
+const promoQueue = () => promoQueueCore.sync(promoQueueCore.load(promoQueueFile()), [...readPromoDrafts(), ...readWorkInbox()]);
 ipcMain.handle('promo-queue:get', () => promoQueueCore.save(promoQueueFile(), promoQueue()));
 ipcMain.handle('promo-queue:approve', (_event, ids, startAt) => promoQueueCore.save(promoQueueFile(), promoQueueCore.approve(promoQueue(), Array.isArray(ids) ? ids : [], startAt)));
 ipcMain.handle('promo-queue:report', (_event, id, result) => promoQueueCore.save(promoQueueFile(), promoQueueCore.report(promoQueue(), String(id), result || {})));
@@ -2063,7 +2063,7 @@ const openDuePromo = () => {
     promoQueueCore.save(promoQueueFile(), items);
     clipboard.writeText(due.text);
     dockSecomAnd3FBrowser(due.url).catch(() => {});
-    if (Notification.isSupported()) new Notification({ title: `올릴 차례: ${due.app} (${due.channel})`, body: '문안을 복사해 뒀어요. 붙여넣고 등록한 뒤 주소를 적어 주세요.' }).show();
+    if (Notification.isSupported()) new Notification({ title: `할 차례: ${due.app} (${due.kind === 'post' ? due.channel : due.kind})`, body: '문안을 복사해 뒀어요. 확인하고 직접 보낸 뒤 결과를 적어 주세요.' }).show();
   } catch (error) {
     console.error('promo queue', error.message);
   }

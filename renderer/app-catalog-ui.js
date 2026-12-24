@@ -20,7 +20,7 @@
   const close = el('button', '', '닫기');
   close.onclick = () => dialog.close();
   const draftsBox = el('details', 'appCatalogItem');
-  const draftsTitle = el('summary', '', '홍보 글 대기열');
+  const draftsTitle = el('summary', '', '작업 대기열');
   const startAt = el('input', 'field');
   startAt.type = 'datetime-local';
   const approve = el('button', '', '선택한 글 승인·예약 (3시간 간격)');
@@ -29,7 +29,7 @@
   const chosen = new Set();
   const action = (label, run) => { const b = el('button', '', label); b.onclick = run; return b; };
   const renderQueue = (items = []) => {
-    draftsTitle.textContent = `홍보 글 대기열 ${items.filter((i) => i.state !== '올림').length}개`;
+    draftsTitle.textContent = `작업 대기열 ${items.filter((i) => i.state !== '올림').length}개`;
     draftsList.replaceChildren(...items.map((d) => {
       const item = el('article', 'appCatalogItem');
       const head = el('label');
@@ -38,21 +38,22 @@
       box.checked = chosen.has(d.id);
       box.disabled = d.state === '올림' || d.state === '올릴 차례';
       box.onchange = () => (box.checked ? chosen.add(d.id) : chosen.delete(d.id));
-      head.append(box, el('strong', '', ` ${d.app} · ${d.channel} · ${d.state}`));
+      head.append(box, el('strong', '', ` ${({ post: '글', reply: '답글', mail: '메일', site: '사이트' })[d.kind] || '글'} · ${d.app} · ${d.kind === 'post' ? d.channel : d.target} · ${d.state}`));
       const body = el('div', '', d.text);
       body.style.whiteSpace = 'pre-wrap';
       item.append(head, body);
+      if (d.subject) item.insertBefore(el('div', 'appCatalogMeta', `제목: ${d.subject}`), body);
       if (d.at && d.state === '예약') item.append(el('div', 'appCatalogMeta', new Date(d.at).toLocaleString('ko-KR')));
       if (d.reason) item.append(el('div', 'appCatalogMeta', `막힌 이유: ${d.reason}`));
       if (d.url) item.append(el('div', 'appCatalogMeta', `올린 주소: ${d.url}`));
       if (d.reaction) item.append(el('div', 'appCatalogMeta', `반응: ${d.reaction}`));
       if (d.state === '올릴 차례' || d.state === '올림') {
         const input = el('input', 'field');
-        input.placeholder = d.state === '올림' ? '반응 (예: 댓글 2, 문의 1)' : '올린 주소 또는 막힌 이유';
+        input.placeholder = d.state === '올림' ? '반응 (예: 댓글 2, 문의 1)' : '올린 주소(메일은 보냄) 또는 막힌 이유';
         item.append(input, action('기록', async () => {
           const value = input.value.trim();
           if (!value) return;
-          const result = d.state === '올림' ? { reaction: value } : (value.startsWith('https://') ? { url: value } : { reason: value });
+          const result = d.state === '올림' ? { reaction: value } : (value.startsWith('https://') || value === '보냄' ? { url: value } : { reason: value });
           renderQueue(await window.secomDesktop.reportPromo(d.id, result));
         }));
       }
