@@ -30,6 +30,8 @@ const { OnlyChatRouterClient } = require('./providers/only-chat-router-client.cj
 const officeParser = require('officeparser');
 const { readAppCatalog, readPromoDrafts, readWorkInbox, blockerReminder } = require('./app-catalog-core.cjs');
 const promoQueueCore = require('./promo-queue-core.cjs');
+const salesCore = require('./sales-core.cjs');
+const { readInquiries, localAnswer } = require('./local-answer-core.cjs');
 const { createClassCalendarService } = require('./calendar-reminder-core.cjs');
 const { isSafeOfficialSource, parseExamScheduleNotice, extractOfficialAttachmentUrls, parseExamScheduleOfficeAst } = require('./exam-schedule-core.cjs');
 const { syncSharedExamCatalog } = require('./shared-schedule-core.cjs');
@@ -2056,6 +2058,20 @@ const promoQueue = () => promoQueueCore.sync(promoQueueCore.load(promoQueueFile(
 ipcMain.handle('promo-queue:get', () => promoQueueCore.save(promoQueueFile(), promoQueue()));
 ipcMain.handle('promo-queue:approve', (_event, ids, startAt) => promoQueueCore.save(promoQueueFile(), promoQueueCore.approve(promoQueue(), Array.isArray(ids) ? ids : [], startAt)));
 ipcMain.handle('promo-queue:report', (_event, id, result) => promoQueueCore.save(promoQueueFile(), promoQueueCore.report(promoQueue(), String(id), result || {})));
+// Outreach. Secom only opens the phone or message app; the person presses call or send.
+const salesFile = () => path.join(app.getPath('userData'), 'secom-sales.json');
+const salesChange = (change) => salesCore.view(salesCore.save(salesFile(), change(salesCore.load(salesFile()))));
+ipcMain.handle('sales:get', () => salesCore.view(salesCore.load(salesFile())));
+ipcMain.handle('sales:sender', (_event, sender) => salesChange((state) => salesCore.setSender(state, sender || {})));
+ipcMain.handle('sales:add', (_event, lead) => salesChange((state) => salesCore.addLead(state, lead || {})));
+ipcMain.handle('sales:mark', (_event, id, change) => salesChange((state) => salesCore.mark(state, String(id), change || {})));
+ipcMain.handle('sales:contact', async (_event, id, way) => {
+  const result = salesCore.contact(salesCore.load(salesFile()), String(id), String(way));
+  clipboard.writeText(result.text);
+  await shell.openExternal(result.url);
+  return salesCore.view(salesCore.save(salesFile(), result.state));
+});
+ipcMain.handle('local-answer:get', (_event, request) => localAnswer(String(request || '').slice(0, 200), { catalog: readAppCatalog(), queue: promoQueue(), inquiries: readInquiries() }));
 const openDuePromo = () => {
   try {
     const { items, due } = promoQueueCore.takeDue(promoQueue());
