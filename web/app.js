@@ -52,7 +52,7 @@
         <p class="sub">이번 주 지원 ${s.week} / ${s.goal}건</p>
         ${s.actions.length ? '<h2>오늘 할 일</h2>' + s.actions.map(a => `<div class="card" data-open="${esc(a.id)}"><b>${esc(a.label)}</b><p class="sub">${esc(a.text)}</p></div>`).join('') : ''}
         <h2>공고 (덜 겹치는 순)</h2>
-        ${[...data.items].sort((a, b) => rank(a) - rank(b)).map(i => `<div class="card"><div class="row"><b>${esc(i.company)}</b><span class="sub">${esc(i.status)}</span></div>
+        ${[...data.items].sort((a, b) => rank(a) - rank(b)).map(i => `<div class="card"><div class="row"><b>${esc(i.company || '가게 이름 없음')}</b><span class="sub">${esc(i.status)}</span></div>
           <p class="sub">${esc((i.days || []).map(d => DAYS[d]).join('·'))} ${esc(i.start || '')}${i.end ? '~' + esc(i.end) : ''} ${i.pay ? '· 시급 ' + Number(i.pay).toLocaleString('ko-KR') + '원' : ''}</p>${badge(i)}
           <div class="btns"><button data-open="${esc(i.id)}">열기</button></div></div>`).join('') || '<p class="sub">아직 없어요.</p>'}`;
     },
@@ -66,7 +66,7 @@
           <div class="btns"><a class="btn" target="_blank" rel="noopener" id="s1" href="https://www.albamon.com/total-search?keyword=${q}">알바몬에서 찾기</a><a class="btn" target="_blank" rel="noopener" id="s2" href="https://www.alba.co.kr/search/Search.asp?wsSrchWord=${q}">알바천국에서 찾기</a></div>
           <label for="paste" style="margin-top:12px">공고 글 붙여넣기</label><textarea id="paste" rows="3" placeholder="예: 카페 주말 13:00~18:00 시급 11,000원"></textarea><button id="read">요일·시간·시급 읽어오기</button><p class="sub" id="readMsg"></p></div>`}
         <form id="f" class="card">
-          <label for="company">가게·회사</label><input id="company" required value="${esc(v.company)}">
+          <label for="company">가게·회사 (몰라도 저장돼요)</label><input id="company" value="${esc(v.company)}">
           <label for="role">하는 일</label><input id="role" value="${esc(v.role)}">
           <label>근무 요일</label><div class="days">${DAYS.map((d, i) => `<button type="button" data-day="${i}" aria-pressed="${(v.days || []).includes(i)}">${d}</button>`).join('')}</div>
           <label for="start">시작</label><input id="start" type="time" value="${esc(v.start)}"><label for="end">끝</label><input id="end" type="time" value="${esc(v.end)}">
@@ -108,9 +108,9 @@
         save(); go('home');
       };
       if (item) {
-        $('#remove', view).onclick = () => { if (confirm(`"${item.company}" 공고를 지울까요?`)) { data.items = data.items.filter(i => i.id !== item.id); save(); go('home'); } };
+        $('#remove', view).onclick = () => { if (confirm(`"${item.company || '가게 이름 없음'}" 공고를 지울까요?`)) { data.items = data.items.filter(i => i.id !== item.id); save(); go('home'); } };
         const me = $('#me', view), msg = $('#msg', view);
-        const write = () => { msg.value = `안녕하세요, ${item.company} ${item.role || '아르바이트'} 공고를 보고 연락드립니다.\n${me.value ? me.value + '\n' : ''}면접 가능한 시간을 알려주시면 맞추겠습니다. 감사합니다.`; };
+        const write = () => { msg.value = `안녕하세요, ${item.company ? item.company + ' ' : ''}${item.role || '아르바이트'} 공고를 보고 연락드립니다.\n${me.value ? me.value + '\n' : ''}면접 가능한 시간을 알려주시면 맞추겠습니다. 감사합니다.`; };
         me.oninput = () => { data.me = me.value; save(); write(); }; write();
         $('#copy', view).onclick = () => navigator.clipboard.writeText(msg.value).then(() => { $('#copyMsg', view).textContent = '복사했어요. 보낸 뒤 상태를 "지원 완료"로 바꿔 주세요.'; }, () => { msg.select(); $('#copyMsg', view).textContent = '길게 눌러서 복사해 주세요.'; });
       }
