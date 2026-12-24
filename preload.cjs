@@ -13,6 +13,10 @@ function safeNotificationText(value, maxLength) {
 contextBridge.exposeInMainWorld('secomDesktop', {
   getState: () => ipcRenderer.invoke('ai:get-state'),
   getAppCatalog: () => ipcRenderer.invoke('app-catalog:get'),
+  getPromoDrafts: () => ipcRenderer.invoke('app-catalog:drafts'),
+  getPromoQueue: () => ipcRenderer.invoke('promo-queue:get'),
+  approvePromos: (ids, startAt) => ipcRenderer.invoke('promo-queue:approve', ids, startAt),
+  reportPromo: (id, result) => ipcRenderer.invoke('promo-queue:report', id, result),
   connectChatGPT: () => ipcRenderer.invoke('ai:connect'),
   cancelSignIn: () => ipcRenderer.invoke('ai:cancel-sign-in'),
   disconnectChatGPT: () => ipcRenderer.invoke('ai:disconnect'),

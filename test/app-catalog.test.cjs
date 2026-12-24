@@ -23,3 +23,15 @@ test('reminds about the oldest blocker in the daytime only', () => {
   assert.equal(blockerReminder(catalog, 23), null);
   assert.equal(blockerReminder({ apps: [] }, 10), null);
 });
+
+test('reads promo drafts next to the catalog and ignores a broken file', () => {
+  const { readPromoDrafts } = require('../app-catalog-core.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'drafts-'));
+  const env = { MOASIS_CATALOG_PATH: path.join(dir, 'app_catalog.json') };
+  assert.deepEqual(readPromoDrafts(env), []);
+  fs.writeFileSync(path.join(dir, 'promo_drafts.json'), JSON.stringify({ drafts: [{ app: 'A', channel: 'threads', text: 't', extra: 1 }, null] }));
+  assert.equal(readPromoDrafts(env).length, 1);
+  assert.equal('extra' in readPromoDrafts(env)[0], false);
+  fs.writeFileSync(path.join(dir, 'promo_drafts.json'), '{oops');
+  assert.deepEqual(readPromoDrafts(env), []);
+});

@@ -67,4 +67,21 @@ function readAppCatalog(env = process.env) {
   }
 }
 
-module.exports = { catalogPath, readAppCatalog, blockerReminder };
+// Drafts written by Moasis (scripts/promo.mjs). Secom only shows and copies them; it never posts.
+function readDraftFile(env, name, key) {
+  const file = path.join(path.dirname(catalogPath(env)), name);
+  try {
+    if (!fs.existsSync(file) || fs.statSync(file).size > MAX_BYTES) return [];
+    const data = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    return (Array.isArray(data?.[key]) ? data[key] : []).slice(0, 200).filter((d) => d && typeof d === 'object')
+      .map((d) => ({ id: text(d.id, 160), kind: text(d.kind, 20), app: text(d.app, 120), channel: text(d.channel, 20), target: text(d.target, 500), subject: text(d.subject, 200), status: text(d.status, 20), checked: text(d.checked, 80), text: text(d.text, 2000) }));
+  } catch {
+    return [];
+  }
+}
+
+// promo_drafts.json: generated posts. work_inbox.json: replies, mail and site edits drafted by agents.
+const readPromoDrafts = (env = process.env) => readDraftFile(env, 'promo_drafts.json', 'drafts');
+const readWorkInbox = (env = process.env) => readDraftFile(env, 'work_inbox.json', 'items');
+
+module.exports = { catalogPath, readAppCatalog, readPromoDrafts, readWorkInbox, blockerReminder };
