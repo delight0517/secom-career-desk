@@ -31,6 +31,7 @@ const officeParser = require('officeparser');
 const { readAppCatalog, readPromoDrafts, readWorkInbox, blockerReminder } = require('./app-catalog-core.cjs');
 const promoQueueCore = require('./promo-queue-core.cjs');
 const salesCore = require('./sales-core.cjs');
+const globalCore = require('./global-core.cjs');
 const { readInquiries, localAnswer } = require('./local-answer-core.cjs');
 const { createClassCalendarService } = require('./calendar-reminder-core.cjs');
 const { isSafeOfficialSource, parseExamScheduleNotice, extractOfficialAttachmentUrls, parseExamScheduleOfficeAst } = require('./exam-schedule-core.cjs');
@@ -2054,13 +2055,34 @@ ipcMain.handle('app-catalog:get', () => readAppCatalog());
 ipcMain.handle('app-catalog:drafts', () => readPromoDrafts());
 // Promo queue. Secom opens the site with the approved text copied; the person presses 등록.
 const promoQueueFile = () => path.join(app.getPath('userData'), 'secom-promo-queue.json');
-const promoQueue = () => promoQueueCore.sync(promoQueueCore.load(promoQueueFile()), [...readPromoDrafts(), ...readWorkInbox()]);
+const promoQueue = () => promoQueueCore.sync(promoQueueCore.load(promoQueueFile()), [...readPromoDrafts(), ...readWorkInbox(), ...globalCore.drafts()]);
 ipcMain.handle('promo-queue:get', () => promoQueueCore.save(promoQueueFile(), promoQueue()));
 ipcMain.handle('promo-queue:approve', (_event, ids, startAt) => promoQueueCore.save(promoQueueFile(), promoQueueCore.approve(promoQueue(), Array.isArray(ids) ? ids : [], startAt)));
 ipcMain.handle('promo-queue:report', (_event, id, result) => promoQueueCore.save(promoQueueFile(), promoQueueCore.report(promoQueue(), String(id), result || {})));
 // Outreach. Secom only opens the phone or message app; the person presses call or send.
 const salesFile = () => path.join(app.getPath('userData'), 'secom-sales.json');
 const salesChange = (change) => salesCore.view(salesCore.save(salesFile(), change(salesCore.load(salesFile()))));
+const globalFile = () => path.join(app.getPath('userData'), 'secom-global.json');
+const globalChange = (change) => globalCore.view(globalCore.save(globalFile(), change(globalCore.load(globalFile()))));
+ipcMain.handle('global:get', () => globalCore.view(globalCore.load(globalFile())));
+ipcMain.handle('global:record', (_event, row) => globalChange((state) => globalCore.record(state, row || {})));
+ipcMain.handle('global:contact', (_event, contact) => globalChange((state) => globalCore.addContact(state, contact || {})));
+ipcMain.handle('global:unsubscribe', (_event, email) => globalChange((state) => globalCore.unsubscribe(state, String(email))));
+const collectGlobalDownloads = async () => {
+  try {
+    const fetchJson = async (url) => (await fetch(url, { headers: { 'User-Agent': 'secom-career-desk' }, signal: AbortSignal.timeout(20000) })).json();
+    const { downloads } = await globalCore.collectDownloads(globalCore.load(globalFile()), fetchJson);
+    // Re-read so entries typed while the requests ran are kept.
+    globalCore.save(globalFile(), { ...globalCore.load(globalFile()), downloads });
+  } catch (error) {
+    console.error('global downloads', error.message);
+  }
+};
+app.whenReady().then(() => {
+  if (hiddenSmokeRequested) return;
+  setTimeout(collectGlobalDownloads, 2 * 60 * 1000).unref();
+  setInterval(collectGlobalDownloads, 6 * 60 * 60 * 1000).unref();
+});
 ipcMain.handle('sales:get', () => salesCore.view(salesCore.load(salesFile())));
 ipcMain.handle('sales:sender', (_event, sender) => salesChange((state) => salesCore.setSender(state, sender || {})));
 ipcMain.handle('sales:add', (_event, lead) => salesChange((state) => salesCore.addLead(state, lead || {})));
