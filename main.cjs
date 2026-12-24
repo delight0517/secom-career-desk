@@ -28,6 +28,7 @@ const { createGoogleWorkspaceService } = require('./google-workspace-service.cjs
 const { getLiveUpdateBlocker } = require('./evolution/live-update-guard.cjs');
 const { OnlyChatRouterClient } = require('./providers/only-chat-router-client.cjs');
 const officeParser = require('officeparser');
+const { readAppCatalog, blockerReminder } = require('./app-catalog-core.cjs');
 const { createClassCalendarService } = require('./calendar-reminder-core.cjs');
 const { isSafeOfficialSource, parseExamScheduleNotice, extractOfficialAttachmentUrls, parseExamScheduleOfficeAst } = require('./exam-schedule-core.cjs');
 const { syncSharedExamCatalog } = require('./shared-schedule-core.cjs');
@@ -2046,6 +2047,17 @@ ipcMain.handle('browser:read-page', async () => {
   return contents.executeJavaScript(`({url:location.href,title:document.title,text:(document.body?.innerText||'').slice(0,12000)})`);
 });
 
+ipcMain.handle('app-catalog:get', () => readAppCatalog());
+// Repeat the oldest blocker while Secom is running: first after 1 minute, then every 4 hours.
+const remindBlockedWork = () => {
+  const reminder = blockerReminder(readAppCatalog(), new Date().getHours());
+  if (reminder && Notification.isSupported()) new Notification(reminder).show();
+};
+app.whenReady().then(() => {
+  if (hiddenSmokeRequested) return;
+  setTimeout(remindBlockedWork, 60 * 1000).unref();
+  setInterval(remindBlockedWork, 4 * 60 * 60 * 1000).unref();
+});
 ipcMain.handle('workspace:get-local-folder', () => localWorkspaceFolder);
 ipcMain.handle('workspace:choose-local-folder', async () => {
   const result = await dialog.showOpenDialog(windowRef, { title: '세콤 작업 폴더 선택', properties: ['openDirectory', 'createDirectory'] });
