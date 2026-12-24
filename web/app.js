@@ -1,0 +1,163 @@
+// 세콤 알바 웹. 모든 기록은 이 기기의 localStorage에만 둡니다.
+(() => {
+  const { DAYS, SLOTS, overlap, parse } = window.SecomShift;
+  const KEY = 'secom-alba-web-v1';
+  const STATUSES = ['관심', '지원 준비', '지원 완료', '면접', '합격', '불합격', '포기'];
+  const $ = (s, el = document) => el.querySelector(s);
+  const view = $('#view');
+  const empty = () => ({ items: [], busy: [], area: '', me: '' });
+
+  // 가져온 파일도 화면에 그대로 쓰이므로 모양을 맞춰서만 받습니다.
+  const text = (v, n = 4000) => typeof v === 'string' ? v.slice(0, n) : '';
+  function clean(raw) {
+    const d = empty();
+    if (!raw || !Array.isArray(raw.items)) throw new Error('bad');
+    d.area = text(raw.area, 60); d.me = text(raw.me, 300);
+    d.busy = (Array.isArray(raw.busy) ? raw.busy : []).filter(k => /^[0-6]-[0-3]$/.test(k));
+    d.items = raw.items.filter(x => x && typeof x === 'object').map(x => {
+      const item = { id: text(x.id, 40).replace(/[^\w-]/g, '') || newId(), genre: '알바', status: STATUSES.includes(x.status) ? x.status : '관심' };
+      for (const k of ['company', 'role', 'link', 'memo', 'start', 'end', 'pay', 'appliedAt', 'interviewAt', 'interviewedAt', 'offeredAt', 'startedOn', 'followup', 'deadline']) if (x[k]) item[k] = text(x[k]);
+      item.days = (Array.isArray(x.days) ? x.days : []).filter(n => Number.isInteger(n) && n >= 0 && n < 7);
+      return item;
+    });
+    return d;
+  }
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  let data = empty(), broken = false;
+  try { const saved = localStorage.getItem(KEY); if (saved) data = clean(JSON.parse(saved)); } catch { broken = true; }
+  const save = () => {
+    if (broken) return false;
+    try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch { alert('저장하지 못했어요. 브라우저의 저장 공간이나 비공개 모드를 확인해 주세요.'); return false; }
+  };
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const safeLink = s => /^https?:\/\//i.test(s || '') ? s : '';
+
+  function badge(item) {
+    const o = overlap(item, data.busy);
+    if (!o) return '<span class="tag warn">근무 시간 미입력</span>';
+    return o.clash.length ? `<span class="tag warn">${o.total}일 중 ${o.clash.length}일 겹침 (${o.clash.map(d => DAYS[d]).join('·')})</span>` : '<span class="tag ok">내 일정과 안 겹침</span>';
+  }
+
+  const screens = {
+    home() {
+      const s = window.SecomAlba.summarize(data.items);
+      const f = s.funnel;
+      const rank = i => { const o = overlap(i, data.busy); return ['불합격', '포기'].includes(i.status) ? 3 : o ? o.clash.length / o.total : 2; };
+      view.innerHTML = `<h1>세콤 알바</h1>
+        ${broken ? '<div class="card"><b>저장된 기록을 읽지 못했어요.</b> 덮어쓰지 않으려고 저장을 멈췄어요. [내 데이터]를 확인해 주세요.</div>' : ''}
+        ${data.items.length ? '' : `<div class="card"><b>처음이면 이 순서로 해요</b><p>1. [내 시간]에서 일 못 하는 시간을 눌러요.<br>2. [공고 추가]에 공고 글을 붙여넣어요.<br>3. 겹침을 보고 지원 문장을 복사해 보내요.</p><p class="sub">가입이 없고, 기록은 이 기기에만 남아요. 아이폰은 Safari 공유 버튼 → "홈 화면에 추가". 홈 화면 앱은 Safari와 기록이 따로예요.</p></div>`}
+        <div class="card grid4"><div><div class="big">${f.applied}</div>지원</div><div><div class="big">${f.interview}</div>면접</div><div><div class="big">${f.offer}</div>합격</div><div><div class="big">${f.started}</div>첫 출근</div></div>
+        <p class="sub">이번 주 지원 ${s.week} / ${s.goal}건</p>
+        ${s.actions.length ? '<h2>오늘 할 일</h2>' + s.actions.map(a => `<div class="card" data-open="${esc(a.id)}"><b>${esc(a.label)}</b><p class="sub">${esc(a.text)}</p></div>`).join('') : ''}
+        <h2>공고 (덜 겹치는 순)</h2>
+        ${[...data.items].sort((a, b) => rank(a) - rank(b)).map(i => `<div class="card"><div class="row"><b>${esc(i.company)}</b><span class="sub">${esc(i.status)}</span></div>
+          <p class="sub">${esc((i.days || []).map(d => DAYS[d]).join('·'))} ${esc(i.start || '')}${i.end ? '~' + esc(i.end) : ''} ${i.pay ? '· 시급 ' + Number(i.pay).toLocaleString('ko-KR') + '원' : ''}</p>${badge(i)}
+          <div class="btns"><button data-open="${esc(i.id)}">열기</button></div></div>`).join('') || '<p class="sub">아직 없어요.</p>'}`;
+    },
+
+    add(id) {
+      const item = data.items.find(i => i.id === id);
+      const v = item || { status: '관심', days: [] };
+      const q = encodeURIComponent(data.area);
+      view.innerHTML = `<h1>${item ? '공고 열기' : '공고 추가'}</h1>
+        ${item ? `<p>${badge(item)}</p>` : `<div class="card"><label for="area">동네</label><input id="area" value="${esc(data.area)}" placeholder="예: 조치원">
+          <div class="btns"><a class="btn" target="_blank" rel="noopener" id="s1" href="https://www.albamon.com/total-search?keyword=${q}">알바몬에서 찾기</a><a class="btn" target="_blank" rel="noopener" id="s2" href="https://www.alba.co.kr/search/Search.asp?wsSrchWord=${q}">알바천국에서 찾기</a></div>
+          <label for="paste" style="margin-top:12px">공고 글 붙여넣기</label><textarea id="paste" rows="3" placeholder="예: 카페 주말 13:00~18:00 시급 11,000원"></textarea><button id="read">요일·시간·시급 읽어오기</button><p class="sub" id="readMsg"></p></div>`}
+        <form id="f" class="card">
+          <label for="company">가게·회사</label><input id="company" required value="${esc(v.company)}">
+          <label for="role">하는 일</label><input id="role" value="${esc(v.role)}">
+          <label>근무 요일</label><div class="days">${DAYS.map((d, i) => `<button type="button" data-day="${i}" aria-pressed="${(v.days || []).includes(i)}">${d}</button>`).join('')}</div>
+          <label for="start">시작</label><input id="start" type="time" value="${esc(v.start)}"><label for="end">끝</label><input id="end" type="time" value="${esc(v.end)}">
+          <label for="pay">시급(원)</label><input id="pay" inputmode="numeric" value="${esc(v.pay)}">
+          <label for="link">공고 링크</label><input id="link" type="url" value="${esc(v.link)}">
+          <label for="status">상태</label><select id="status">${STATUSES.map(s => `<option${s === v.status ? ' selected' : ''}>${s}</option>`).join('')}</select>
+          <label for="interviewAt">면접 일시</label><input id="interviewAt" type="datetime-local" value="${esc(v.interviewAt)}">
+          <label for="startedOn">첫 출근일</label><input id="startedOn" type="date" value="${esc(v.startedOn)}">
+          <label for="memo">메모</label><textarea id="memo" rows="2">${esc(v.memo)}</textarea>
+          <button class="pri">저장</button>
+          <div class="btns">${safeLink(v.link) ? `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(v.link)}">공고 보러 가기</a>` : ''}${item ? '<button type="button" id="remove" style="color:var(--bad)">이 공고 삭제</button>' : ''}</div>
+        </form>
+        ${item ? `<div class="card"><label for="me">내 소개 한 줄 (다음에도 써요)</label><input id="me" value="${esc(data.me)}" placeholder="예: 근처에 살고, 카페 경험 6개월">
+          <label for="msg">지원 문장 (고쳐 써도 돼요)</label><textarea id="msg" rows="6"></textarea><button id="copy" class="pri">복사하기</button>
+          <p class="sub" id="copyMsg">세콤은 아무것도 보내지 않아요. 복사해서 문자나 알바 앱에 직접 보낸 뒤 상태를 "지원 완료"로 바꿔요.</p></div>` : ''}`;
+
+      const f = $('#f', view);
+      f.querySelectorAll('[data-day]').forEach(b => b.onclick = () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'));
+      const area = $('#area', view);
+      if (area) area.oninput = () => { data.area = area.value; save(); $('#s1', view).href = 'https://www.albamon.com/total-search?keyword=' + encodeURIComponent(area.value); $('#s2', view).href = 'https://www.alba.co.kr/search/Search.asp?wsSrchWord=' + encodeURIComponent(area.value); };
+      const read = $('#read', view);
+      if (read) read.onclick = () => {
+        const raw = $('#paste', view).value, p = parse(raw);
+        f.querySelectorAll('[data-day]').forEach(b => b.setAttribute('aria-pressed', p.days.includes(Number(b.dataset.day))));
+        for (const k of ['start', 'end', 'pay']) $('#' + k, f).value = p[k];
+        $('#memo', f).value = raw;
+        const url = /https?:\/\/\S+/.exec(raw); if (url) $('#link', f).value = url[0];
+        $('#readMsg', view).textContent = p.days.length || p.start || p.pay ? '읽은 값이 맞는지 아래에서 확인해 주세요.' : '읽지 못했어요. 아래에 직접 적어 주세요.';
+      };
+      f.onsubmit = e => {
+        e.preventDefault();
+        const next = { ...(item || { id: newId(), genre: '알바' }) };
+        for (const k of ['company', 'role', 'start', 'end', 'pay', 'link', 'status', 'interviewAt', 'startedOn', 'memo']) next[k] = $('#' + k, f).value.trim();
+        next.pay = next.pay.replace(/\D/g, '');
+        next.days = [...f.querySelectorAll('[data-day][aria-pressed=true]')].map(b => Number(b.dataset.day));
+        if (['지원 완료', '면접', '합격'].includes(next.status) && !next.appliedAt) next.appliedAt = new Date().toISOString();
+        const stamped = window.SecomAlba.stamp(next);
+        data.items = item ? data.items.map(i => i.id === item.id ? stamped : i) : [...data.items, stamped];
+        save(); go('home');
+      };
+      if (item) {
+        $('#remove', view).onclick = () => { if (confirm(`"${item.company}" 공고를 지울까요?`)) { data.items = data.items.filter(i => i.id !== item.id); save(); go('home'); } };
+        const me = $('#me', view), msg = $('#msg', view);
+        const write = () => { msg.value = `안녕하세요, ${item.company} ${item.role || '아르바이트'} 공고를 보고 연락드립니다.\n${me.value ? me.value + '\n' : ''}면접 가능한 시간을 알려주시면 맞추겠습니다. 감사합니다.`; };
+        me.oninput = () => { data.me = me.value; save(); write(); }; write();
+        $('#copy', view).onclick = () => navigator.clipboard.writeText(msg.value).then(() => { $('#copyMsg', view).textContent = '복사했어요. 보낸 뒤 상태를 "지원 완료"로 바꿔 주세요.'; }, () => { msg.select(); $('#copyMsg', view).textContent = '길게 눌러서 복사해 주세요.'; });
+      }
+    },
+
+    time() {
+      view.innerHTML = `<h1>일 못 하는 시간</h1><p class="sub">수업·약속이 있는 칸을 눌러요. 새벽 0~6시, 오전 6~12시, 오후 12~18시, 저녁 18~24시.</p>
+        <div class="card week"><span></span>${DAYS.map(d => `<span>${d}</span>`).join('')}
+        ${SLOTS.map(([n], s) => `<span>${n}</span>` + DAYS.map((d, i) => `<button data-busy="${i}-${s}" aria-label="${d} ${n}" aria-pressed="${data.busy.includes(`${i}-${s}`)}">${data.busy.includes(`${i}-${s}`) ? '✕' : ''}</button>`).join('')).join('')}</div>`;
+      view.querySelectorAll('[data-busy]').forEach(b => b.onclick = () => {
+        const k = b.dataset.busy, on = !data.busy.includes(k);
+        data.busy = on ? [...data.busy, k] : data.busy.filter(x => x !== k);
+        b.setAttribute('aria-pressed', on); b.textContent = on ? '✕' : ''; save();
+      });
+    },
+
+    data() {
+      view.innerHTML = `<h1>내 데이터</h1>
+        <div class="card"><b>어디에 있나요</b><p>이 기기, 이 브라우저 안에만 있어요. 서버로 보내지 않고 AI도 읽지 않아요. PC 세콤과는 아직 자동으로 맞춰지지 않아요.</p><p class="sub">브라우저 기록을 지우면 함께 사라질 수 있으니 가끔 내보내 두세요.</p></div>
+        <div class="card"><div class="btns"><button id="exp">전부 내보내기</button><button id="imp">가져오기</button><button id="wipe" style="color:var(--bad)">전부 삭제</button></div><input id="file" type="file" accept="application/json,.json" hidden><p class="sub" id="dataMsg"></p></div>`;
+      $('#exp', view).onclick = () => {
+        const raw = broken ? localStorage.getItem(KEY) : JSON.stringify(data, null, 2);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+        a.download = `secom-alba-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      };
+      $('#imp', view).onclick = () => $('#file', view).click();
+      $('#file', view).onchange = async e => {
+        try {
+          const next = clean(JSON.parse(await e.target.files[0].text()));
+          if (!confirm(`공고 ${next.items.length}개로 지금 기록을 바꿀까요?`)) return;
+          data = next; broken = false; save(); go('home');
+        } catch { $('#dataMsg', view).textContent = '세콤 알바에서 내보낸 파일이 아니에요.'; }
+      };
+      $('#wipe', view).onclick = () => { if (confirm('이 기기의 세콤 알바 기록을 모두 지울까요? 되돌릴 수 없어요.')) { localStorage.removeItem(KEY); data = empty(); broken = false; go('home'); } };
+    }
+  };
+
+  function go(tab, arg) {
+    screens[tab](arg);
+    document.querySelectorAll('#nav button').forEach(b => b.toggleAttribute('aria-current', false));
+    $(`#nav [data-tab="${tab}"]`).setAttribute('aria-current', 'page');
+    scrollTo(0, 0);
+  }
+  $('#nav').onclick = e => { const t = e.target.dataset.tab; if (t) go(t); };
+  view.addEventListener('click', e => { const id = e.target.closest('[data-open]')?.dataset.open; if (id) go('add', id); });
+  go('home');
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
