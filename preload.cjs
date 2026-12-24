@@ -12,6 +12,12 @@ function safeNotificationText(value, maxLength) {
 
 contextBridge.exposeInMainWorld('secomDesktop', {
   getState: () => ipcRenderer.invoke('ai:get-state'),
+  getSales: () => ipcRenderer.invoke('sales:get'),
+  setSalesSender: (sender) => ipcRenderer.invoke('sales:sender', sender),
+  addLead: (lead) => ipcRenderer.invoke('sales:add', lead),
+  markLead: (id, change) => ipcRenderer.invoke('sales:mark', id, change),
+  contactLead: (id, way) => ipcRenderer.invoke('sales:contact', id, way),
+  getLocalAnswer: (request) => ipcRenderer.invoke('local-answer:get', request),
   getAppCatalog: () => ipcRenderer.invoke('app-catalog:get'),
   getPromoDrafts: () => ipcRenderer.invoke('app-catalog:drafts'),
   getPromoQueue: () => ipcRenderer.invoke('promo-queue:get'),
