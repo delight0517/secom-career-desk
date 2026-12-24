@@ -67,4 +67,17 @@ function readAppCatalog(env = process.env) {
   }
 }
 
-module.exports = { catalogPath, readAppCatalog, blockerReminder };
+// Drafts written by Moasis (scripts/promo.mjs). Secom only shows and copies them; it never posts.
+function readPromoDrafts(env = process.env) {
+  const file = path.join(path.dirname(catalogPath(env)), 'promo_drafts.json');
+  try {
+    if (!fs.existsSync(file) || fs.statSync(file).size > MAX_BYTES) return [];
+    const data = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    return (Array.isArray(data?.drafts) ? data.drafts : []).slice(0, 200).filter((d) => d && typeof d === 'object')
+      .map((d) => ({ app: text(d.app, 120), channel: text(d.channel, 20), status: text(d.status, 20), checked: text(d.checked, 80), text: text(d.text, 1000) }));
+  } catch {
+    return [];
+  }
+}
+
+module.exports = { catalogPath, readAppCatalog, readPromoDrafts, blockerReminder };

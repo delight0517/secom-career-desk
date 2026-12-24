@@ -19,7 +19,53 @@
   const list = el('div', 'appCatalogList');
   const close = el('button', '', '닫기');
   close.onclick = () => dialog.close();
-  dialog.append(title, status, blockedBox, search, list, close);
+  const draftsBox = el('details', 'appCatalogItem');
+  const draftsTitle = el('summary', '', '홍보 글 대기열');
+  const startAt = el('input', 'field');
+  startAt.type = 'datetime-local';
+  const approve = el('button', '', '선택한 글 승인·예약 (3시간 간격)');
+  const draftsList = el('div', 'appCatalogList');
+  draftsBox.append(draftsTitle, el('div', 'appCatalogMeta', '승인한 문안 그대로만 차례가 와요. 시간이 되면 복사하고 사이트를 열어요. 등록은 직접 눌러요.'), startAt, approve, draftsList);
+  const chosen = new Set();
+  const action = (label, run) => { const b = el('button', '', label); b.onclick = run; return b; };
+  const renderQueue = (items = []) => {
+    draftsTitle.textContent = `홍보 글 대기열 ${items.filter((i) => i.state !== '올림').length}개`;
+    draftsList.replaceChildren(...items.map((d) => {
+      const item = el('article', 'appCatalogItem');
+      const head = el('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = chosen.has(d.id);
+      box.disabled = d.state === '올림' || d.state === '올릴 차례';
+      box.onchange = () => (box.checked ? chosen.add(d.id) : chosen.delete(d.id));
+      head.append(box, el('strong', '', ` ${d.app} · ${d.channel} · ${d.state}`));
+      const body = el('div', '', d.text);
+      body.style.whiteSpace = 'pre-wrap';
+      item.append(head, body);
+      if (d.at && d.state === '예약') item.append(el('div', 'appCatalogMeta', new Date(d.at).toLocaleString('ko-KR')));
+      if (d.reason) item.append(el('div', 'appCatalogMeta', `막힌 이유: ${d.reason}`));
+      if (d.url) item.append(el('div', 'appCatalogMeta', `올린 주소: ${d.url}`));
+      if (d.reaction) item.append(el('div', 'appCatalogMeta', `반응: ${d.reaction}`));
+      if (d.state === '올릴 차례' || d.state === '올림') {
+        const input = el('input', 'field');
+        input.placeholder = d.state === '올림' ? '반응 (예: 댓글 2, 문의 1)' : '올린 주소 또는 막힌 이유';
+        item.append(input, action('기록', async () => {
+          const value = input.value.trim();
+          if (!value) return;
+          const result = d.state === '올림' ? { reaction: value } : (value.startsWith('https://') ? { url: value } : { reason: value });
+          renderQueue(await window.secomDesktop.reportPromo(d.id, result));
+        }));
+      }
+      return item;
+    }));
+  };
+  approve.onclick = async () => {
+    if (!chosen.size) return;
+    const items = await window.secomDesktop.approvePromos([...chosen], startAt.value ? new Date(startAt.value).toISOString() : '');
+    chosen.clear();
+    renderQueue(items);
+  };
+  dialog.append(title, status, blockedBox, draftsBox, search, list, close);
   document.body.append(dialog);
 
   let apps = [];
@@ -56,6 +102,7 @@
     apps = result.apps;
     status.textContent = result.ok ? `${apps.length}개 · Moasis 목록 · ${result.path}` : `${result.error} (${result.path})`;
     renderBlocked(result.blocked);
+    renderQueue(await window.secomDesktop.getPromoQueue?.() || []);
     render();
   };
   actions.prepend(open);

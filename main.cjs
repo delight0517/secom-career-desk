@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, safeStorage, shell, session, dialog, Notification, nativeImage } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, safeStorage, shell, session, dialog, Notification, nativeImage, clipboard } = require('electron');
 const { spawn } = require('node:child_process');
 const http = require('node:http');
 const path = require('node:path');
@@ -28,7 +28,8 @@ const { createGoogleWorkspaceService } = require('./google-workspace-service.cjs
 const { getLiveUpdateBlocker } = require('./evolution/live-update-guard.cjs');
 const { OnlyChatRouterClient } = require('./providers/only-chat-router-client.cjs');
 const officeParser = require('officeparser');
-const { readAppCatalog, blockerReminder } = require('./app-catalog-core.cjs');
+const { readAppCatalog, readPromoDrafts, blockerReminder } = require('./app-catalog-core.cjs');
+const promoQueueCore = require('./promo-queue-core.cjs');
 const { createClassCalendarService } = require('./calendar-reminder-core.cjs');
 const { isSafeOfficialSource, parseExamScheduleNotice, extractOfficialAttachmentUrls, parseExamScheduleOfficeAst } = require('./exam-schedule-core.cjs');
 const { syncSharedExamCatalog } = require('./shared-schedule-core.cjs');
@@ -2048,6 +2049,28 @@ ipcMain.handle('browser:read-page', async () => {
 });
 
 ipcMain.handle('app-catalog:get', () => readAppCatalog());
+ipcMain.handle('app-catalog:drafts', () => readPromoDrafts());
+// Promo queue. Secom opens the site with the approved text copied; the person presses 등록.
+const promoQueueFile = () => path.join(app.getPath('userData'), 'secom-promo-queue.json');
+const promoQueue = () => promoQueueCore.sync(promoQueueCore.load(promoQueueFile()), readPromoDrafts());
+ipcMain.handle('promo-queue:get', () => promoQueueCore.save(promoQueueFile(), promoQueue()));
+ipcMain.handle('promo-queue:approve', (_event, ids, startAt) => promoQueueCore.save(promoQueueFile(), promoQueueCore.approve(promoQueue(), Array.isArray(ids) ? ids : [], startAt)));
+ipcMain.handle('promo-queue:report', (_event, id, result) => promoQueueCore.save(promoQueueFile(), promoQueueCore.report(promoQueue(), String(id), result || {})));
+const openDuePromo = () => {
+  try {
+    const { items, due } = promoQueueCore.takeDue(promoQueue());
+    if (!due) return;
+    promoQueueCore.save(promoQueueFile(), items);
+    clipboard.writeText(due.text);
+    dockSecomAnd3FBrowser(due.url).catch(() => {});
+    if (Notification.isSupported()) new Notification({ title: `올릴 차례: ${due.app} (${due.channel})`, body: '문안을 복사해 뒀어요. 붙여넣고 등록한 뒤 주소를 적어 주세요.' }).show();
+  } catch (error) {
+    console.error('promo queue', error.message);
+  }
+};
+app.whenReady().then(() => {
+  if (!hiddenSmokeRequested) setInterval(openDuePromo, 60 * 1000).unref();
+});
 // Repeat the oldest blocker while Secom is running: first after 1 minute, then every 4 hours.
 const remindBlockedWork = () => {
   const reminder = blockerReminder(readAppCatalog(), new Date().getHours());
