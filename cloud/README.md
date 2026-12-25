@@ -18,6 +18,17 @@ Claude / agents ─/mcp─────┘        └─ command queue → deskto
 
 The desktop side is `cloud-sync-core.cjs`: `createCloudSync({ baseUrl, token, adapters })` with `applicationsAdapter(localStorage)` and `profileAdapter(localStorage)`, then `syncOnce()`.
 
+## ChatGPT 대화창에서 쓰기
+
+ChatGPT는 인터넷의 HTTPS 주소만 붙고, 인증은 OAuth 또는 없음입니다. OAuth가 생기기 전까지 혼자 쓸 때만:
+
+    SECOM_URL_TOKEN=1 npm run cloud:start      # HTTPS 터널이나 호스팅 뒤에서
+    # ChatGPT 설정 → 개발자 모드 → 서버 주소: https://<호스트>/mcp/<mcp 열쇠>, 인증 없음
+
+주소 자체가 비밀번호입니다. 다른 사람에게 보여 주지 말고, 새면 `revoke-token` 하세요. 터널·호스팅 쪽 접속 기록에는 주소가 남을 수 있습니다.
+
+`prepare_alba_application`: 공고 글 → 요일·시간·시급, 못 하는 시간과 겹침, 지원 문장. 보내지 않습니다.
+
 ## Safety
 
 - Every read and write is scoped to one user id; other accounts are never visible (tested).
