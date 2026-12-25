@@ -19,6 +19,9 @@
   const list = el('div', 'appCatalogList');
   const close = el('button', '', '닫기');
   close.onclick = () => dialog.close();
+  let queue = [];
+  const passed = (d) => d.state === '승인 대기' && !d.issues?.length;
+  const pickPassed = el('button', '', '검수 통과한 글 모두 선택');
   const draftsBox = el('details', 'appCatalogItem');
   const draftsTitle = el('summary', '', '작업 대기열');
   const startAt = el('input', 'field');
@@ -27,9 +30,6 @@
   const draftsList = el('div', 'appCatalogList');
   draftsBox.append(draftsTitle, el('div', 'appCatalogMeta', '승인한 문안 그대로만 차례가 와요. 시간이 되면 복사하고 사이트를 열어요. 등록은 직접 눌러요.'), startAt, pickPassed, approve, draftsList);
   const chosen = new Set();
-  let queue = [];
-  const passed = (d) => d.state === '승인 대기' && !d.issues?.length;
-  const pickPassed = el('button', '', '검수 통과한 글 모두 선택');
   const action = (label, run) => { const b = el('button', '', label); b.onclick = run; return b; };
   const renderQueue = (items = []) => {
     queue = items;
