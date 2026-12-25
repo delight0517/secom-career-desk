@@ -20,6 +20,14 @@ export const page = `${head('세콤 채널')}
   <progress id="bar" max="1" value="0" hidden></progress>
   <button type="button" id="bye">유튜브 연결 끊고 내 정보 지우기</button>
 </form>
+<section id="manage" hidden>
+  <h2>답 안 한 댓글</h2>
+  <button type="button" id="loadComments">댓글 불러오기</button>
+  <ul id="comments"></ul>
+  <h2>내 영상</h2>
+  <button type="button" id="loadVideos">영상 불러오기</button>
+  <ul id="videos"></ul>
+</section>
 <p id="msg" role="status"></p>
 <p><a href="/privacy">개인정보 안내</a></p>
 <script>
@@ -29,6 +37,7 @@ fetch('/api/me').then(async (r) => {
   if (!r.ok) { $('out').hidden = false; return; }
   $('who').textContent = (await r.json()).email + ' 로 연결됨';
   $('form').hidden = false;
+  $('manage').hidden = false;
 });
 if (location.search.includes('error=')) say('로그인이 끝나지 않았어요. 유튜브 업로드 권한까지 허용해야 해요.');
 $('mode').onchange = () => { $('whenBox').hidden = $('mode').value !== 'scheduled'; $('okBox').hidden = $('mode').value === 'private'; $('ok').checked = false; };
@@ -56,13 +65,56 @@ $('form').onsubmit = async (event) => {
   } catch (error) { say(error.message); }
   $('send').disabled = false;
 };
+const api = async (path, body) => {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+};
+// Text from YouTube is only ever set as textContent / value, never as HTML.
+const el = (tag, props, ...children) => { const node = Object.assign(document.createElement(tag), props); node.append(...children); return node; };
+const act = (button, work) => async () => { button.disabled = true; try { await work(); } catch (error) { say(error.message); button.disabled = false; } };
+$('loadComments').onclick = async () => {
+  try {
+    const { comments } = await api('/api/comments');
+    $('comments').replaceChildren(...comments.map((c) => {
+      const text = el('textarea', { rows: 2, placeholder: '답글' });
+      const button = el('button', { type: 'button', textContent: '답글 올리기' });
+      button.onclick = act(button, async () => {
+        if (!confirm('이 답글을 공개로 올릴까요?\n\n' + text.value)) { button.disabled = false; return; }
+        await api('/api/replies', { parentId: c.id, text: text.value, confirmed: true });
+        button.textContent = '올렸어요';
+      });
+      return el('li', {}, el('p', { textContent: c.author + ': ' + c.text }), text, button);
+    }));
+    say(comments.length ? '' : '답 안 한 댓글이 없어요 (최근 50개 기준).');
+  } catch (error) { say(error.message); }
+};
+$('loadVideos').onclick = async () => {
+  try {
+    const { videos } = await api('/api/videos');
+    $('videos').replaceChildren(...videos.map((v) => {
+      const title = el('input', { value: v.title, maxLength: 100 });
+      const description = el('textarea', { rows: 3, value: v.description });
+      const button = el('button', { type: 'button', textContent: '제목·설명 저장' });
+      button.onclick = act(button, async () => {
+        if (!confirm('영상 정보를 바꿀까요? 공개 영상이면 바로 보여요.')) { button.disabled = false; return; }
+        await api('/api/videos', { id: v.id, title: title.value, description: description.value, confirmed: true });
+        say('바꿨어요.'); button.disabled = false;
+      });
+      return el('li', {}, el('p', { textContent: v.privacy + ' · 조회 ' + v.views }), title, description, button);
+    }));
+    say(videos.length ? '' : '영상이 없어요.');
+  } catch (error) { say(error.message); }
+};
 $('bye').onclick = async () => { if (confirm('연결을 끊고 저장된 정보를 지울까요?')) { await fetch('/api/disconnect', { method: 'POST' }); location.href = '/'; } };
 </script></body></html>`;
 
 export const privacy = `${head('개인정보 안내 (초안)')}
 <h1>개인정보 안내 (초안)</h1>
 <ul>
-<li>저장하는 것: 구글 계정 ID, 이메일, 암호화한 유튜브 연결 토큰, 하루 업로드 수.</li>
+<li>저장하는 것: 구글 계정 ID, 이메일, 암호화한 유튜브 연결 토큰, 하루 사용 횟수.</li>
+<li>댓글과 영상 정보는 화면에 보여 줄 때만 가져오고 저장하지 않아요.</li>
 <li>영상 파일은 이 서버를 거치지 않고 브라우저에서 유튜브로 바로 가요.</li>
 <li>"연결 끊기"를 누르면 저장한 정보를 지우고 구글 권한도 취소해요.</li>
 <li>이 서비스는 YouTube API Services를 써요. 사용하면 <a href="https://www.youtube.com/t/terms">YouTube 서비스 약관</a>에 동의하는 것이고, <a href="https://policies.google.com/privacy">Google 개인정보처리방침</a>이 적용돼요.</li>

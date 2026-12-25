@@ -1,10 +1,11 @@
 // Secom channel service: Cloudflare Worker + D1. Video bytes go straight from the
 // browser to YouTube; this server only opens the upload session.
 import { seal, open, signSession, readSession } from './crypto.mjs';
-import { buildUpload, FREE_DAILY_UPLOADS, PROJECT_DAILY_UPLOADS } from './upload-rules.mjs';
+import { buildUpload, LIMITS } from './upload-rules.mjs';
+import { listComments, postReply, listVideos, editVideo } from './channel.mjs';
 import { page, privacy } from './pages.mjs';
 
-const SCOPES = 'openid email https://www.googleapis.com/auth/youtube.upload';
+const SCOPES = 'openid email https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl';
 const SESSION_MS = 30 * 24 * 3600 * 1000;
 
 const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store' };
@@ -33,6 +34,25 @@ async function signedIn(request, env, now) {
   return id ? env.DB.prepare('SELECT id, email, refresh_token FROM users WHERE id = ?').bind(id).first() : null;
 }
 
+// Count first (one atomic statement) so parallel requests cannot pass the limits.
+async function take(env, now, userId, kind) {
+  // YouTube resets quotas at Pacific midnight.
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(now);
+  const [perUser, total] = LIMITS[kind];
+  return env.DB.prepare(`INSERT INTO usage (day, user_id, kind, n)
+      SELECT ?1, ?2, ?3, 1 WHERE (SELECT COALESCE(SUM(n), 0) FROM usage WHERE day = ?1 AND kind = ?3) < ?5
+      ON CONFLICT(day, user_id, kind) DO UPDATE SET n = n + 1 WHERE n < ?4
+      RETURNING n`).bind(day, userId, kind, perUser, total).first();
+}
+
+async function accessToken(env, fetcher, user) {
+  try {
+    return (await googleToken(env, fetcher, { grant_type: 'refresh_token', refresh_token: await open(env.APP_SECRET, user.id, user.refresh_token) })).access_token;
+  } catch (error) {
+    throw Object.assign(new Error(error.status === 401 ? '유튜브 연결이 끝났어요. 다시 로그인해 주세요.' : '구글에 연결하지 못했어요.'), { status: error.status === 401 ? 401 : 502, shown: true });
+  }
+}
+
 export async function handle(request, env, { fetcher = fetch, now = Date.now() } = {}) {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -54,7 +74,7 @@ export async function handle(request, env, { fetcher = fetch, now = Date.now() }
     const code = url.searchParams.get('code');
     if (!code || !state || state !== readCookie(request, 'oauth_state')) return redirect('/?error=login');
     const tokens = await googleToken(env, fetcher, { grant_type: 'authorization_code', code, redirect_uri: redirectUri });
-    if (!tokens.refresh_token || !String(tokens.scope || '').includes('youtube.upload')) return redirect('/?error=scope');
+    if (!tokens.refresh_token || !['youtube.upload', 'youtube.force-ssl'].every((s) => String(tokens.scope || '').includes(s))) return redirect('/?error=scope');
     // id_token came directly from Google's token endpoint over TLS, so reading its payload is enough.
     const claims = JSON.parse(atob(tokens.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
     await env.DB.prepare('INSERT INTO users (id, email, refresh_token, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email = excluded.email, refresh_token = excluded.refresh_token')
@@ -83,24 +103,13 @@ export async function handle(request, env, { fetcher = fetch, now = Date.now() }
     let upload;
     try { upload = buildUpload(await request.json(), now); }
     catch (error) { return json({ error: error.status ? error.message : '요청을 읽지 못했어요.' }, 400); }
-    // YouTube resets quotas at Pacific midnight.
-    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(now);
-    // Count first (one atomic statement) so parallel requests cannot pass the limits.
-    const taken = await env.DB.prepare(`INSERT INTO usage (day, user_id, uploads)
-        SELECT ?1, ?2, 1 WHERE (SELECT COALESCE(SUM(uploads), 0) FROM usage WHERE day = ?1) < ?4
-        ON CONFLICT(day, user_id) DO UPDATE SET uploads = uploads + 1 WHERE uploads < ?3
-        RETURNING uploads`).bind(day, user.id, FREE_DAILY_UPLOADS, PROJECT_DAILY_UPLOADS).first();
-    if (!taken) return json({ error: `오늘 올릴 수 있는 수를 다 썼어요 (한 사람 ${FREE_DAILY_UPLOADS}개).` }, 429);
+    if (!(await take(env, now, user.id, 'upload'))) return json({ error: `오늘 올릴 수 있는 수를 다 썼어요 (한 사람 ${LIMITS.upload[0]}개).` }, 429);
     let access;
-    try {
-      access = await googleToken(env, fetcher, { grant_type: 'refresh_token', refresh_token: await open(env.APP_SECRET, user.id, user.refresh_token) });
-    } catch (error) {
-      if (error.status === 401) return json({ error: '유튜브 연결이 끝났어요. 다시 로그인해 주세요.' }, 401);
-      return json({ error: '구글에 연결하지 못했어요.' }, 502);
-    }
+    try { access = await accessToken(env, fetcher, user); }
+    catch (error) { return json({ error: error.message }, error.status); }
     const res = await fetcher('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
       method: 'POST',
-      headers: { authorization: `Bearer ${access.access_token}`, 'content-type': 'application/json; charset=utf-8', 'x-upload-content-length': String(upload.size), 'x-upload-content-type': upload.type, origin: url.origin },
+      headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json; charset=utf-8', 'x-upload-content-length': String(upload.size), 'x-upload-content-type': upload.type, origin: url.origin },
       body: JSON.stringify(upload.body),
     });
     const uploadUrl = res.headers.get('location');
@@ -108,7 +117,30 @@ export async function handle(request, env, { fetcher = fetch, now = Date.now() }
     return json({ uploadUrl });
   }
 
-  return json({ error: '없는 주소예요.' }, 404);
+  const route = {
+    'GET /api/comments': ['read', listComments],
+    'GET /api/videos': ['read', listVideos],
+    'POST /api/replies': ['reply', postReply],
+    'POST /api/videos': ['edit', editVideo],
+  }[`${request.method} ${path}`];
+  if (!route) return json({ error: '없는 주소예요.' }, 404);
+  const [kind, action] = route;
+  try {
+    const input = request.method === 'POST' ? await request.json().catch(() => null) : null;
+    const run = action.prepare(input); // refuses bad input before anything is counted or sent
+    if (!(await take(env, now, user.id, kind))) return json({ error: '오늘 쓸 수 있는 횟수를 다 썼어요.' }, 429);
+    const access = await accessToken(env, fetcher, user);
+    return json(await run(async (resource, params, init = {}) => {
+      const target = new URL(`https://www.googleapis.com/youtube/v3/${resource}`);
+      target.search = new URLSearchParams(params).toString();
+      const res = await fetcher(target.toString(), { ...init, headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json; charset=utf-8' } });
+      if (!res.ok) throw Object.assign(new Error('유튜브가 요청을 받지 않았어요.'), { status: 502, shown: true });
+      return res.json();
+    }));
+  } catch (error) {
+    if (!error.shown) throw error;
+    return json({ error: error.message }, error.status);
+  }
 }
 
 export default {

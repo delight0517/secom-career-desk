@@ -1,6 +1,8 @@
 // What a user may ask YouTube to do. Nothing goes public unless the user picked it.
 export const FREE_DAILY_UPLOADS = 3;
 export const PROJECT_DAILY_UPLOADS = 100; // YouTube's default videos.insert bucket, shared by every user
+// Replies and edits cost 50 units each out of YouTube's shared 10,000; reads cost 1.
+export const LIMITS = { upload: [FREE_DAILY_UPLOADS, PROJECT_DAILY_UPLOADS], reply: [20, 140], edit: [10, 40], read: [200, 1000] };
 export const MAX_BYTES = 2 * 1024 ** 3;
 
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
