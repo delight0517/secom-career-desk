@@ -6,6 +6,7 @@
 // or deletes data.
 const crypto = require('node:crypto');
 const { STATUSES, TASK_STATUSES } = require('./secom-mcp-core.cjs');
+const { prepareAlba } = require('./alba.cjs');
 
 const APPLIED = ['지원 완료', '접수 확인', '면접', '합격', '불합격'];
 const CLOSED = ['합격', '불합격', '포기', '지원 안 함', '지원 실패'];
@@ -96,6 +97,17 @@ function createCloudBackend(store, userId, { actor = 'Claude (세콤 클라우�
       const { id, ...data } = item;
       store.put(userId, 'application', id, data, actor);
       return { created: !args.id, item };
+    },
+    prepare_alba_application(args) {
+      const result = prepareAlba(args);
+      if (!args.save) return { ...result, saved: false };
+      const when = `${result.days.join('·')} ${result.start && result.end ? `${result.start}~${result.end}` : ''}`.trim();
+      const { item } = handlers.upsert_application({
+        company: args.company, role: args.role || '아르바이트', genre: '알바', url: args.url || '', status: '지원 준비',
+        nextAction: '지원 문장 직접 보내기',
+        notes: [when, result.pay ? `시급 ${result.pay}원` : '', String(args.listing)].filter(Boolean).join('\n').slice(0, 6000),
+      });
+      return { ...result, saved: true, applicationId: item.id };
     },
     list_schedule({ days = 30, includeOverdue = true, includeClosed = false } = {}) {
       const t = today(); const end = addDays(t, days); const events = [];

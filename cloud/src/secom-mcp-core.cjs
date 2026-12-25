@@ -227,7 +227,8 @@ const rpcResult = (id, result) => ({ jsonrpc: '2.0', id, result });
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id === undefined ? null : id, error: { code, message } });
 
 // backend.callTool(name, args) -> Promise<object>; throw to report a tool error.
-function createMcpDispatcher(backend) {
+function createMcpDispatcher(backend, { extraTools = [] } = {}) {
+  const tools = [...TOOLS, ...extraTools];
   async function handleOne(message) {
     if (!message || typeof message !== 'object' || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
       if (message && typeof message === 'object' && ('result' in message || 'error' in message)) return null; // client response; nothing to do
@@ -248,12 +249,12 @@ function createMcpDispatcher(backend) {
         });
       }
       if (method === 'ping') return rpcResult(id, {});
-      if (method === 'tools/list') return rpcResult(id, { tools: TOOLS });
+      if (method === 'tools/list') return rpcResult(id, { tools });
       if (method === 'resources/list') return rpcResult(id, { resources: [] });
       if (method === 'prompts/list') return rpcResult(id, { prompts: [] });
       if (method === 'tools/call') {
         const name = String(params.name || '');
-        const tool = TOOLS.find(item => item.name === name);
+        const tool = tools.find(item => item.name === name);
         if (!tool) return rpcError(id, -32602, `Unknown tool: ${name}`);
         let args;
         try { args = checkArgs(tool, params.arguments); }

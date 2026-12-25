@@ -11,11 +11,12 @@
 const http = require('node:http');
 const { createMcpDispatcher } = require('./secom-mcp-core.cjs');
 const { createCloudBackend } = require('./tools.cjs');
+const { ALBA_TOOL } = require('./alba.cjs');
 
 const MAX_BODY = 2 * 1024 * 1024;
 const RATE_PER_MIN = 240;
 
-function createServer(store, { allowedOrigins = (process.env.SECOM_ALLOWED_ORIGINS || '').split(',').filter(Boolean) } = {}) {
+function createServer(store, { allowedOrigins = (process.env.SECOM_ALLOWED_ORIGINS || '').split(',').filter(Boolean), urlToken = process.env.SECOM_URL_TOKEN === '1' } = {}) {
   const hits = new Map();
   const limited = (key) => {
     const minute = Math.floor(Date.now() / 60000);
@@ -37,12 +38,13 @@ function createServer(store, { allowedOrigins = (process.env.SECOM_ALLOWED_ORIGI
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null')); } catch { reject(Object.assign(new Error('invalid JSON'), { status: 400 })); } });
     req.on('error', reject);
   });
-  const auth = (req, needed) => {
+  const auth = (req, needed, pathToken) => {
     const header = String(req.headers.authorization || '');
-    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const token = pathToken || (header.startsWith('Bearer ') ? header.slice(7).trim() : '');
     const who = store.authenticate(token);
     if (!who) return { error: 401 };
-    if (who.scope !== 'all' && who.scope !== needed) return { error: 403 };
+    // 주소에 담긴 열쇠는 기록에 남기 쉬워서, AI 전용(mcp) 열쇠만 받습니다.
+    if (pathToken ? who.scope !== needed : who.scope !== 'all' && who.scope !== needed) return { error: 403 };
     return who;
   };
 
@@ -53,15 +55,17 @@ function createServer(store, { allowedOrigins = (process.env.SECOM_ALLOWED_ORIGI
       if (origin && !allowedOrigins.includes(origin)) return send(res, 403, { error: 'origin not allowed' });
       if (url.pathname === '/healthz') return send(res, 200, { ok: true });
 
-      const isMcp = url.pathname === '/mcp';
-      const who = auth(req, isMcp ? 'mcp' : 'sync');
+      // ChatGPT 커넥터는 Authorization 헤더를 직접 넣을 수 없어, 켠 경우에만 /mcp/<열쇠> 를 받습니다.
+      const pathToken = urlToken ? (url.pathname.match(/^\/mcp\/(sck_[\w-]+)$/) || [])[1] : undefined;
+      const isMcp = url.pathname === '/mcp' || Boolean(pathToken);
+      const who = auth(req, isMcp ? 'mcp' : 'sync', pathToken);
       if (who.error) return send(res, who.error, { error: who.error === 401 ? 'unauthorized' : 'forbidden' }, who.error === 401 ? { 'www-authenticate': 'Bearer' } : {});
       if (limited(who.userId)) return send(res, 429, { error: 'rate limited' }, { 'retry-after': '60' });
 
       if (isMcp) {
         if (req.method !== 'POST') return send(res, 405, { error: 'use POST' }, { allow: 'POST' });
         const payload = await readJson(req);
-        const reply = await createMcpDispatcher(createCloudBackend(store, who.userId)).handle(payload);
+        const reply = await createMcpDispatcher(createCloudBackend(store, who.userId), { extraTools: [ALBA_TOOL] }).handle(payload);
         if (reply === null) { res.writeHead(202); return res.end(); }
         return send(res, 200, reply);
       }
