@@ -1,0 +1,10 @@
+name = "secom-channel"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "secom-channel"
+database_id = "REPLACE_AFTER_wrangler_d1_create"
+
+# Secrets (wrangler secret put ...): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, APP_SECRET (32+ random chars)
