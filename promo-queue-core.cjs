@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { check } = require('./promo-rules-core.cjs');
 
 const hash = (value) => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 const CHANNELS = {
@@ -48,7 +49,7 @@ function save(file, items) {
 function sync(items, drafts) {
   const next = items.map((item) => ({ ...item }));
   for (const raw of drafts) {
-    const draft = { kind: raw.kind || 'post', app: raw.app || '', channel: raw.channel || '', target: raw.target || '', subject: raw.subject || '', text: raw.text || '' };
+    const draft = { kind: raw.kind || 'post', app: raw.app || '', channel: raw.channel || '', target: raw.target || '', subject: raw.subject || '', text: raw.text || '', checked: raw.checked || '' };
     if (!draft.text || !KINDS[draft.kind]?.(draft)) continue;
     const id = String(raw.id || `${draft.app}:${draft.kind === 'post' ? draft.channel : `${draft.kind}:${draft.target}`}`);
     const found = next.find((item) => item.id === id && item.state !== '올림');
@@ -56,25 +57,39 @@ function sync(items, drafts) {
       if (next.some((item) => item.id === id && stamp(item) === stamp(draft))) continue;
       next.push({ id, ...draft, state: '승인 대기' });
     } else if (stamp(found) !== stamp(draft)) {
-      Object.assign(found, draft, { state: '승인 대기', approvedHash: undefined, at: undefined, reason: undefined });
+      Object.assign(found, draft, { state: '승인 대기', approvedHash: undefined, confirmedHash: undefined, at: undefined, reason: undefined });
+    } else {
+      found.checked = draft.checked;
     }
   }
   return next;
 }
 
+// Rule findings for one item. A person's confirmation clears a hold for that exact text only.
+function findings(item, catalog = []) {
+  const confirmed = item.confirmedHash === stamp(item);
+  return check(item, catalog).filter((r) => r.level === 'block' || !confirmed);
+}
+
+const annotate = (items, catalog = []) => items.map((item) => ({ ...item, issues: item.state === '올림' ? [] : findings(item, catalog) }));
+
+function confirm(items, id) {
+  return items.map((item) => (item.id === id && item.state !== '올림' ? { ...item, confirmedHash: stamp(item) } : item));
+}
+
 // Approves the chosen ids as one batch and spreads them out, one every gapMinutes.
-function approve(items, ids, startAt, gapMinutes = 180) {
+function approve(items, ids, startAt, gapMinutes = 180, catalog = []) {
   const start = Number.isFinite(Date.parse(startAt)) ? Date.parse(startAt) : Date.now();
   let slot = 0;
-  return items.map((item) => (ids.includes(item.id) && item.state !== '올림'
+  return items.map((item) => (ids.includes(item.id) && item.state !== '올림' && !findings(item, catalog).length
     ? { ...item, state: '예약', approvedHash: stamp(item), at: new Date(start + slot++ * gapMinutes * 60000).toISOString(), reason: undefined }
     : item));
 }
 
 // Moves one due item to 올릴 차례. Only one is open at a time.
-function takeDue(items, now = Date.now()) {
+function takeDue(items, now = Date.now(), catalog = []) {
   if (items.some((item) => item.state === '올릴 차례')) return { items, due: null };
-  const due = items.filter((item) => item.state === '예약' && item.approvedHash === stamp(item) && Date.parse(item.at) <= now)
+  const due = items.filter((item) => item.state === '예약' && item.approvedHash === stamp(item) && Date.parse(item.at) <= now && !findings(item, catalog).length)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0];
   if (!due) return { items, due: null };
   const moved = { ...due, state: '올릴 차례' };
@@ -91,4 +106,4 @@ function report(items, id, { url, reason, reaction } = {}) {
   });
 }
 
-module.exports = { load, save, sync, approve, takeDue, report };
+module.exports = { load, save, sync, approve, takeDue, report, confirm, annotate };
