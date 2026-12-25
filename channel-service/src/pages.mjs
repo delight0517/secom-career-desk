@@ -81,7 +81,7 @@ $('loadComments').onclick = async () => {
       const text = el('textarea', { rows: 2, placeholder: '답글' });
       const button = el('button', { type: 'button', textContent: '답글 올리기' });
       button.onclick = act(button, async () => {
-        if (!confirm('이 답글을 공개로 올릴까요?\n\n' + text.value)) { button.disabled = false; return; }
+        if (!confirm('이 답글을 공개로 올릴까요?\\n\\n' + text.value)) { button.disabled = false; return; }
         await api('/api/replies', { parentId: c.id, text: text.value, confirmed: true });
         button.textContent = '올렸어요';
       });
