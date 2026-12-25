@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('secomDesktop', {
   getPromoDrafts: () => ipcRenderer.invoke('app-catalog:drafts'),
   getPromoQueue: () => ipcRenderer.invoke('promo-queue:get'),
   approvePromos: (ids, startAt) => ipcRenderer.invoke('promo-queue:approve', ids, startAt),
+  confirmPromo: (id) => ipcRenderer.invoke('promo-queue:confirm', id),
   reportPromo: (id, result) => ipcRenderer.invoke('promo-queue:report', id, result),
   connectChatGPT: () => ipcRenderer.invoke('ai:connect'),
   cancelSignIn: () => ipcRenderer.invoke('ai:cancel-sign-in'),

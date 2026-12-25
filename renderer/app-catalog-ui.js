@@ -25,18 +25,26 @@
   startAt.type = 'datetime-local';
   const approve = el('button', '', '선택한 글 승인·예약 (3시간 간격)');
   const draftsList = el('div', 'appCatalogList');
-  draftsBox.append(draftsTitle, el('div', 'appCatalogMeta', '승인한 문안 그대로만 차례가 와요. 시간이 되면 복사하고 사이트를 열어요. 등록은 직접 눌러요.'), startAt, approve, draftsList);
+  draftsBox.append(draftsTitle, el('div', 'appCatalogMeta', '승인한 문안 그대로만 차례가 와요. 시간이 되면 복사하고 사이트를 열어요. 등록은 직접 눌러요.'), startAt, pickPassed, approve, draftsList);
   const chosen = new Set();
+  let queue = [];
+  const passed = (d) => d.state === '승인 대기' && !d.issues?.length;
+  const pickPassed = el('button', '', '검수 통과한 글 모두 선택');
   const action = (label, run) => { const b = el('button', '', label); b.onclick = run; return b; };
   const renderQueue = (items = []) => {
-    draftsTitle.textContent = `작업 대기열 ${items.filter((i) => i.state !== '올림').length}개`;
+    queue = items;
+    const open = items.filter((i) => i.state !== '올림');
+    const count = (level) => open.filter((i) => i.issues?.some((r) => r.level === level)).length;
+    draftsTitle.textContent = `작업 대기열 ${open.length}개 · 반려 ${count('block')} · 확인 필요 ${count('hold')}`;
     draftsList.replaceChildren(...items.map((d) => {
       const item = el('article', 'appCatalogItem');
       const head = el('label');
       const box = document.createElement('input');
       box.type = 'checkbox';
       box.checked = chosen.has(d.id);
-      box.disabled = d.state === '올림' || d.state === '올릴 차례';
+      if (d.issues?.length) chosen.delete(d.id);
+      box.checked = chosen.has(d.id);
+      box.disabled = d.state === '올림' || d.state === '올릴 차례' || Boolean(d.issues?.length);
       box.onchange = () => (box.checked ? chosen.add(d.id) : chosen.delete(d.id));
       head.append(box, el('strong', '', ` ${({ post: '글', reply: '답글', mail: '메일', site: '사이트' })[d.kind] || '글'} · ${d.app} · ${d.kind === 'post' ? d.channel : d.target} · ${d.state}`));
       const body = el('div', '', d.text);
@@ -45,6 +53,10 @@
       if (d.subject) item.insertBefore(el('div', 'appCatalogMeta', `제목: ${d.subject}`), body);
       if (d.at && d.state === '예약') item.append(el('div', 'appCatalogMeta', new Date(d.at).toLocaleString('ko-KR')));
       if (d.reason) item.append(el('div', 'appCatalogMeta', `막힌 이유: ${d.reason}`));
+      (d.issues || []).forEach((r) => item.append(el('div', 'appCatalogMeta', `${r.level === 'block' ? '반려' : '확인 필요'}: ${r.reason}`)));
+      if (d.issues?.length && d.issues.every((r) => r.level === 'hold')) {
+        item.append(action('화면·링크를 확인했어요', async () => renderQueue(await window.secomDesktop.confirmPromo(d.id))));
+      }
       if (d.url) item.append(el('div', 'appCatalogMeta', `올린 주소: ${d.url}`));
       if (d.reaction) item.append(el('div', 'appCatalogMeta', `반응: ${d.reaction}`));
       if (d.state === '올릴 차례' || d.state === '올림') {
@@ -59,6 +71,10 @@
       }
       return item;
     }));
+  };
+  pickPassed.onclick = () => {
+    queue.filter(passed).forEach((d) => chosen.add(d.id));
+    renderQueue(queue);
   };
   approve.onclick = async () => {
     if (!chosen.size) return;

@@ -2056,9 +2056,12 @@ ipcMain.handle('app-catalog:drafts', () => readPromoDrafts());
 // Promo queue. Secom opens the site with the approved text copied; the person presses 등록.
 const promoQueueFile = () => path.join(app.getPath('userData'), 'secom-promo-queue.json');
 const promoQueue = () => promoQueueCore.sync(promoQueueCore.load(promoQueueFile()), [...readPromoDrafts(), ...readWorkInbox(), ...globalCore.drafts()]);
-ipcMain.handle('promo-queue:get', () => promoQueueCore.save(promoQueueFile(), promoQueue()));
-ipcMain.handle('promo-queue:approve', (_event, ids, startAt) => promoQueueCore.save(promoQueueFile(), promoQueueCore.approve(promoQueue(), Array.isArray(ids) ? ids : [], startAt)));
-ipcMain.handle('promo-queue:report', (_event, id, result) => promoQueueCore.save(promoQueueFile(), promoQueueCore.report(promoQueue(), String(id), result || {})));
+const promoCatalog = () => readAppCatalog().apps;
+const savePromoQueue = (items) => promoQueueCore.annotate(promoQueueCore.save(promoQueueFile(), items), promoCatalog());
+ipcMain.handle('promo-queue:get', () => savePromoQueue(promoQueue()));
+ipcMain.handle('promo-queue:approve', (_event, ids, startAt) => savePromoQueue(promoQueueCore.approve(promoQueue(), Array.isArray(ids) ? ids : [], startAt, undefined, promoCatalog())));
+ipcMain.handle('promo-queue:confirm', (_event, id) => savePromoQueue(promoQueueCore.confirm(promoQueue(), String(id))));
+ipcMain.handle('promo-queue:report', (_event, id, result) => savePromoQueue(promoQueueCore.report(promoQueue(), String(id), result || {})));
 // Outreach. Secom only opens the phone or message app; the person presses call or send.
 const salesFile = () => path.join(app.getPath('userData'), 'secom-sales.json');
 const salesChange = (change) => salesCore.view(salesCore.save(salesFile(), change(salesCore.load(salesFile()))));
@@ -2126,7 +2129,7 @@ ipcMain.handle('sales:contact', async (_event, id, way) => {
 ipcMain.handle('local-answer:get', (_event, request) => localAnswer(String(request || '').slice(0, 200), { catalog: readAppCatalog(), queue: promoQueue(), inquiries: readInquiries() }));
 const openDuePromo = () => {
   try {
-    const { items, due } = promoQueueCore.takeDue(promoQueue());
+    const { items, due } = promoQueueCore.takeDue(promoQueue(), Date.now(), promoCatalog());
     if (!due) return;
     promoQueueCore.save(promoQueueFile(), items);
     clipboard.writeText(due.text);
