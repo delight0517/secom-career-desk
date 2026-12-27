@@ -8,6 +8,7 @@ const { check } = require('./promo-rules-core.cjs');
 
 const hash = (value) => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 const CHANNELS = {
+  youtube: () => 'https://studio.youtube.com/',
   threads: (text) => `https://www.threads.net/intent/post?text=${encodeURIComponent(text)}`,
   everytime: () => 'https://everytime.kr/',
   daangn: () => 'https://www.daangn.com/',

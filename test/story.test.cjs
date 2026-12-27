@@ -12,7 +12,7 @@ test('no drafts until the person agrees to the current answers', () => {
   assert.deepStrictEqual(story.drafts(people), []);
   assert.throws(() => story.diaryEntry(people[0]));
   people = story.agree(people, id, '본인 입력');
-  assert.strictEqual(story.drafts(people).length, 3);
+  assert.strictEqual(story.drafts(people).length, 4);
   people = story.answer(people, { id, name: '예시', answers: { ...answers, why: '바뀐 답' } });
   assert.deepStrictEqual(story.drafts(people), []);
 });
@@ -32,7 +32,7 @@ test('a withdrawn or changed story leaves the approval queue', () => {
   items = queue.approve(items, items.map((i) => i.id), new Date().toISOString());
   assert.ok(items.every((i) => i.state === '예약'));
   assert.deepStrictEqual(story.prune(items, []), []);
-  assert.strictEqual(story.prune(items, story.drafts(people)).length, 3);
+  assert.strictEqual(story.prune(items, story.drafts(people)).length, 4);
 });
 
 test('diary entry matches the dev diary log shape', () => {

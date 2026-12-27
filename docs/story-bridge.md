@@ -16,3 +16,7 @@
     { "items": [ { "sourceId": "duet-1", "name": "부를 이름", "answers": { "title": "", "what": "", "why": "" } } ] }
 
 질문 id는 `assets/story-interview.json`을 따릅니다. "🎙 이야기"를 열면 `sourceId`마다 한 번만 들어오고, 동의는 따라오지 않습니다. 본인이 한 말만 넣고 지어내지 않습니다.
+
+## 홍보 채널
+
+`promos`에는 YouTube 설명·게시물, Threads, 에브리타임, 당근 초안이 담깁니다. 영상은 만들지 않습니다. 배포는 글마다 확인받은 뒤에만 합니다.

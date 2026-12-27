@@ -10,6 +10,7 @@
     { "id": "link", "label": "링크", "ask": "보러 올 수 있는 주소가 있나요? (https)", "max": 200 }
   ],
   "channels": {
+    "youtube": { "label": "YouTube 설명·게시물", "limit": 5000, "parts": ["title", "why", "how", "result", "who", "link"] },
     "threads": { "label": "Threads", "limit": 500, "parts": ["title", "why", "result", "who", "link"] },
     "everytime": { "label": "에브리타임", "limit": 2000, "parts": ["title", "why", "how", "result", "who", "link"] },
     "daangn": { "label": "당근", "limit": 1000, "parts": ["title", "why", "result", "who", "link"] }
