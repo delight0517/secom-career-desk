@@ -93,6 +93,49 @@ function diaryEntry(person, date = new Date().toISOString().slice(0, 10)) {
   return { date, app: person.answers.what, anchor: `story-${person.id.slice(0, 8)}`, title: person.answers.title, blocks: story(person), source: `${person.name} 인터뷰` };
 }
 
+// Bridge with For AI / Moasis on the same PC (the ~/.moasis folder).
+// Out: agreed stories only. A story that is changed, withdrawn or deleted drops out, so agents must cancel its task.
+function outbox(people) {
+  return {
+    items: people.filter(agreed).map((p) => ({
+      taskId: `secom-story-${p.id.slice(0, 8)}-${p.consent.hash.slice(0, 8)}`,
+      title: p.answers.title,
+      agreedAt: p.consent.at,
+      publish: '게시 전 글마다 사용자 확인 필요',
+      diary: diaryEntry(p, p.consent.at.slice(0, 10)),
+      promos: promos(p),
+    })),
+  };
+}
+
+function writeOutbox(file, people) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(outbox(people), null, 2), 'utf8');
+  fs.renameSync(`${file}.tmp`, file);
+}
+
+// In: interview answers collected elsewhere. Added once per sourceId, never overwrites, never carries consent.
+function importInbox(people, file) {
+  let rows;
+  try {
+    if (!fs.existsSync(file) || fs.statSync(file).size > 1024 * 1024) return people;
+    rows = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')).items.slice(0, 100);
+  } catch {
+    return people;
+  }
+  return rows.reduce((list, row) => {
+    const sourceId = clean(row?.sourceId, 120);
+    if (!sourceId || list.some((p) => p.sourceId === sourceId)) return list;
+    try {
+      const next = answer(list, { name: row.name, answers: row.answers });
+      next[next.length - 1].sourceId = sourceId;
+      return next;
+    } catch {
+      return list;
+    }
+  }, people);
+}
+
 function view(people) {
   return {
     questions: config.questions,
@@ -100,4 +143,4 @@ function view(people) {
   };
 }
 
-module.exports = { load, save, answer, agree, remove, drafts, prune, diaryEntry, promoText, view };
+module.exports = { load, save, outbox, writeOutbox, importInbox, answer, agree, remove, drafts, prune, diaryEntry, promoText, view };

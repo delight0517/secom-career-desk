@@ -28,7 +28,7 @@ const { createGoogleWorkspaceService } = require('./google-workspace-service.cjs
 const { getLiveUpdateBlocker } = require('./evolution/live-update-guard.cjs');
 const { OnlyChatRouterClient } = require('./providers/only-chat-router-client.cjs');
 const officeParser = require('officeparser');
-const { readAppCatalog, readPromoDrafts, readWorkInbox, blockerReminder } = require('./app-catalog-core.cjs');
+const { catalogPath, readAppCatalog, readPromoDrafts, readWorkInbox, blockerReminder } = require('./app-catalog-core.cjs');
 const promoQueueCore = require('./promo-queue-core.cjs');
 const salesCore = require('./sales-core.cjs');
 const storyCore = require('./story-core.cjs');
@@ -2068,12 +2068,14 @@ ipcMain.handle('promo-queue:approve', (_event, ids, startAt) => savePromoQueue(p
 ipcMain.handle('promo-queue:confirm', (_event, id) => savePromoQueue(promoQueueCore.confirm(promoQueue(), String(id))));
 ipcMain.handle('promo-queue:report', (_event, id, result) => savePromoQueue(promoQueueCore.report(promoQueue(), String(id), result || {})));
 // Story interview. Answers stay on this PC; agreed stories enter the promo queue as 승인 대기.
+const storyBridge = (name) => path.join(path.dirname(catalogPath()), name);
 const storyChange = (change) => {
   const people = storyCore.save(storyFile(), change(storyCore.load(storyFile())));
+  storyCore.writeOutbox(storyBridge('story_outbox.json'), people);
   savePromoQueue(promoQueue());
   return storyCore.view(people);
 };
-ipcMain.handle('story:get', () => storyCore.view(storyCore.load(storyFile())));
+ipcMain.handle('story:get', () => storyChange((people) => storyCore.importInbox(people, storyBridge('story_inbox.json'))));
 ipcMain.handle('story:answer', (_event, input) => {
   const view = storyChange((people) => storyCore.answer(people, input || {}));
   const saved = view.people.find((p) => p.id === input?.id) || view.people[view.people.length - 1];

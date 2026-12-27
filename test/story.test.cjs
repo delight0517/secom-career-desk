@@ -48,3 +48,18 @@ test('bad links and missing answers are refused', () => {
   const people = make({ why: '' });
   assert.throws(() => story.agree(people, people[0].id, 'x'), /계기/);
 });
+
+test('outbox holds agreed stories only and inbox never brings consent', () => {
+  let people = make();
+  assert.deepStrictEqual(story.outbox(people).items, []);
+  people = story.agree(people, people[0].id, '본인 입력');
+  assert.strictEqual(story.outbox(people).items[0].diary.title, '예시 제목');
+  const fs = require('node:fs');
+  const file = require('node:path').join(require('node:os').tmpdir(), `story-inbox-${process.pid}.json`);
+  fs.writeFileSync(file, JSON.stringify({ items: [{ sourceId: 's1', name: '예시', answers, consent: { hash: 'x' } }, { sourceId: 's2', name: '' }] }));
+  const once = story.importInbox([], file);
+  assert.strictEqual(once.length, 1);
+  assert.strictEqual(once[0].consent, undefined);
+  assert.strictEqual(story.importInbox(once, file).length, 1);
+  fs.unlinkSync(file);
+});
