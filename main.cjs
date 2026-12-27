@@ -28,9 +28,10 @@ const { createGoogleWorkspaceService } = require('./google-workspace-service.cjs
 const { getLiveUpdateBlocker } = require('./evolution/live-update-guard.cjs');
 const { OnlyChatRouterClient } = require('./providers/only-chat-router-client.cjs');
 const officeParser = require('officeparser');
-const { readAppCatalog, readPromoDrafts, readWorkInbox, blockerReminder } = require('./app-catalog-core.cjs');
+const { catalogPath, readAppCatalog, readPromoDrafts, readWorkInbox, blockerReminder } = require('./app-catalog-core.cjs');
 const promoQueueCore = require('./promo-queue-core.cjs');
 const salesCore = require('./sales-core.cjs');
+const storyCore = require('./story-core.cjs');
 const globalCore = require('./global-core.cjs');
 const { readInquiries, localAnswer } = require('./local-answer-core.cjs');
 const { createClassCalendarService } = require('./calendar-reminder-core.cjs');
@@ -2055,13 +2056,40 @@ ipcMain.handle('app-catalog:get', () => readAppCatalog());
 ipcMain.handle('app-catalog:drafts', () => readPromoDrafts());
 // Promo queue. Secom opens the site with the approved text copied; the person presses 등록.
 const promoQueueFile = () => path.join(app.getPath('userData'), 'secom-promo-queue.json');
-const promoQueue = () => promoQueueCore.sync(promoQueueCore.load(promoQueueFile()), [...readPromoDrafts(), ...readWorkInbox(), ...globalCore.drafts()]);
+const storyFile = () => path.join(app.getPath('userData'), 'secom-story.json');
+const promoQueue = () => {
+  const stories = storyCore.drafts(storyCore.load(storyFile()));
+  return promoQueueCore.sync(storyCore.prune(promoQueueCore.load(promoQueueFile()), stories), [...readPromoDrafts(), ...readWorkInbox(), ...globalCore.drafts(), ...stories]);
+};
 const promoCatalog = () => readAppCatalog().apps;
 const savePromoQueue = (items) => promoQueueCore.annotate(promoQueueCore.save(promoQueueFile(), items), promoCatalog());
 ipcMain.handle('promo-queue:get', () => savePromoQueue(promoQueue()));
 ipcMain.handle('promo-queue:approve', (_event, ids, startAt) => savePromoQueue(promoQueueCore.approve(promoQueue(), Array.isArray(ids) ? ids : [], startAt, undefined, promoCatalog())));
 ipcMain.handle('promo-queue:confirm', (_event, id) => savePromoQueue(promoQueueCore.confirm(promoQueue(), String(id))));
 ipcMain.handle('promo-queue:report', (_event, id, result) => savePromoQueue(promoQueueCore.report(promoQueue(), String(id), result || {})));
+// Story interview. Answers stay on this PC; agreed stories enter the promo queue as 승인 대기.
+const storyBridge = (name) => path.join(path.dirname(catalogPath()), name);
+const storyChange = (change) => {
+  const people = storyCore.save(storyFile(), change(storyCore.load(storyFile())));
+  storyCore.writeOutbox(storyBridge('story_outbox.json'), people);
+  savePromoQueue(promoQueue());
+  return storyCore.view(people);
+};
+ipcMain.handle('story:get', () => storyChange((people) => storyCore.importInbox(people, storyBridge('story_inbox.json'))));
+ipcMain.handle('story:answer', (_event, input) => {
+  const view = storyChange((people) => storyCore.answer(people, input || {}));
+  const saved = view.people.find((p) => p.id === input?.id) || view.people[view.people.length - 1];
+  return { ...view, savedId: saved.id };
+});
+ipcMain.handle('story:agree', (_event, id, how) => storyChange((people) => storyCore.agree(people, String(id), String(how))));
+ipcMain.handle('story:remove', (_event, id) => storyChange((people) => storyCore.remove(people, String(id))));
+ipcMain.handle('story:diary', (_event, id) => {
+  const people = storyCore.load(storyFile());
+  const person = people.find((p) => p.id === String(id));
+  if (!person) throw new Error('인터뷰를 찾지 못했어요.');
+  clipboard.writeText(JSON.stringify(storyCore.diaryEntry(person), null, 2));
+  return storyCore.view(people);
+});
 // Outreach. Secom only opens the phone or message app; the person presses call or send.
 const salesFile = () => path.join(app.getPath('userData'), 'secom-sales.json');
 const salesChange = (change) => salesCore.view(salesCore.save(salesFile(), change(salesCore.load(salesFile()))));
