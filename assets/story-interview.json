@@ -1,0 +1,17 @@
+{
+  "questions": [
+    { "id": "title", "label": "한 줄 제목", "ask": "이 이야기를 한 줄로 말하면요?", "max": 60, "required": true },
+    { "id": "what", "label": "소개할 것", "ask": "무엇을 만들었거나 하고 있나요? (앱·가게·작품 이름)", "max": 60, "required": true },
+    { "id": "why", "label": "계기", "ask": "어떤 계기로 시작했나요?", "max": 800, "required": true, "block": true },
+    { "id": "how", "label": "과정", "ask": "만들면서 어떤 일이 있었나요?", "max": 800, "block": true },
+    { "id": "insight", "label": "깨달음", "ask": "그러면서 새로 알게 된 것이 있나요?", "max": 800, "block": true },
+    { "id": "result", "label": "결과", "ask": "지금은 어디까지 왔나요?", "max": 400, "block": true },
+    { "id": "who", "label": "권하고 싶은 분", "ask": "어떤 분께 권하고 싶나요?", "max": 200, "block": true },
+    { "id": "link", "label": "링크", "ask": "보러 올 수 있는 주소가 있나요? (https)", "max": 200 }
+  ],
+  "channels": {
+    "threads": { "label": "Threads", "limit": 500, "parts": ["title", "why", "result", "who", "link"] },
+    "everytime": { "label": "에브리타임", "limit": 2000, "parts": ["title", "why", "how", "result", "who", "link"] },
+    "daangn": { "label": "당근", "limit": 1000, "parts": ["title", "why", "result", "who", "link"] }
+  }
+}
