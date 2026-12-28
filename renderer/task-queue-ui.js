@@ -41,5 +41,33 @@
     }
     persist(); render();
   };
+  /* SECOM_MCP_CONTROL_BEGIN */
+  const typeOptions = () => [...document.querySelectorAll("#queuedTaskType option")].map(o => o.value || o.textContent);
+  const statusList = ["대기", "진행 중", "일시 중지", "완료", "취소"];
+  window.secomTaskQueueControl = {
+    list: () => tasks.map(t => ({ ...t })),
+    add: ({ title, type, note } = {}) => {
+      const clean = String(title || "").trim().slice(0, 180);
+      if (!clean) throw new Error("작업 이름이 비어 있습니다.");
+      const types = typeOptions();
+      const kind = type && types.includes(type) ? type : (types[0] || "문서 작업");
+      const now = new Date().toISOString();
+      const task = { id: crypto.randomUUID(), title: clean, type: kind, status: "대기", createdAt: now, updatedAt: now, log: note ? `${new Date().toLocaleString()} · ${String(note).trim().slice(0, 400)}` : "Claude가 작업을 큐에 등록했습니다." };
+      tasks.unshift(task); persist(); render();
+      return { ...task };
+    },
+    update: ({ id, status, note } = {}) => {
+      const task = tasks.find(t => t.id === id);
+      if (!task) throw new Error("작업을 찾지 못했습니다.");
+      if (status && !statusList.includes(status)) throw new Error("알 수 없는 작업 상태입니다.");
+      if (!status && !String(note || "").trim()) throw new Error("status나 note 중 하나는 필요합니다.");
+      if (status) task.status = status;
+      task.updatedAt = new Date().toISOString();
+      task.log = note ? `${new Date().toLocaleString()} · ${String(note).trim().slice(0, 400)}` : `${new Date().toLocaleString()} · Claude가 상태를 ${status}로 변경`;
+      persist(); render();
+      return { ...task };
+    },
+  };
+  /* SECOM_MCP_CONTROL_END */
   render();
 })();

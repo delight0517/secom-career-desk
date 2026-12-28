@@ -1,0 +1,9 @@
+{
+  "name": "secom-career-desk",
+  "version": "0.1.0",
+  "description": "세콤 플래너(지원 기록·일정·작업·자료실·알바)를 API 토큰으로 연결해 Claude가 읽고 정리합니다. 삭제·메일 발송 도구는 없습니다.",
+  "author": { "name": "delight0517" },
+  "repository": "https://github.com/delight0517/secom-career-desk",
+  "license": "MIT",
+  "keywords": ["secom", "career", "planner", "mcp"]
+}

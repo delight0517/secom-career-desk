@@ -1,0 +1,13 @@
+{
+  "name": "secom",
+  "owner": { "name": "delight0517" },
+  "metadata": { "description": "세콤(Secom Career Desk) Claude 플러그인" },
+  "plugins": [
+    {
+      "name": "secom-career-desk",
+      "source": "./plugins/secom-career-desk",
+      "description": "세콤 플래너(지원 기록·일정·작업·자료실·알바)를 API 토큰으로 연결해 Claude가 읽고 정리합니다.",
+      "version": "0.1.0"
+    }
+  ]
+}
