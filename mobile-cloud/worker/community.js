@@ -14,14 +14,14 @@ function communityTools() {
       alias:str('공개 별명',{maxLength:40}),region:str('활동 지역',{maxLength:80}),
       skills:str('공개 기술·관심사',{maxLength:300}),bio:str('공개 소개',{maxLength:1000})
     },['alias','region','skills'],false),
-    publishTool('publish_community_profile','사용자가 확인한 프로필 초안을 공개합니다. 공개 전에 사용자 승인을 받으세요.',{confirm},['confirm']),
+    publishTool('publish_community_profile','사용자가 확인한 프로필 초안을 공개합니다. my_community의 draftHash를 사용하고 공개 전에 사용자 승인을 받으세요.',{confirm,draftHash:str('확인한 초안의 해시',{maxLength:64})},['confirm','draftHash']),
     tool('save_community_listing','채용 또는 중고 글의 비공개 초안을 저장합니다. id가 있으면 초안만 수정합니다.',{
       id:str('기존 글 ID',{maxLength:100}),kind:str('글 종류',{enum:['job','used']}),
       title:str('공개 제목',{maxLength:160}),region:str('지역',{maxLength:80}),
       alias:str('공개 작성자 또는 업체 별명',{maxLength:40}),description:str('공개 설명',{maxLength:4000}),
       price:integer('중고 희망 가격 원',0,100000000)
     },['kind','title','region','alias','description'],false),
-    publishTool('publish_community_listing','사용자가 확인한 글 초안을 커뮤니티에 공개합니다. 게시 전에 사용자 승인을 받으세요.',{id:str('글 ID',{maxLength:100}),confirm},['id','confirm']),
+    publishTool('publish_community_listing','사용자가 확인한 글 초안을 커뮤니티에 공개합니다. my_community의 draftHash를 사용하고 게시 전에 사용자 승인을 받으세요.',{id:str('글 ID',{maxLength:100}),confirm,draftHash:str('확인한 초안의 해시',{maxLength:64})},['id','confirm','draftHash']),
     publishTool('hide_community_entry','내 공개 프로필 또는 글을 검색에서 숨깁니다. 사용자 승인 후 실행하세요.',{
       kind:str('대상',{enum:['profile','listing']}),id:str('글 ID, 글을 숨길 때 필요',{maxLength:100}),confirm
     },['kind','confirm']),
@@ -36,17 +36,17 @@ async function communityCall(db,owner,name,a) {
   const clean=(v,label)=>{if(!v?.trim())throw Error(label+' 값이 필요합니다.');return v.trim()};
   const profile=()=>db.prepare('SELECT id,draft,public_data FROM community_profiles WHERE owner=?').bind(owner).first();
   const listing=(key)=>db.prepare('SELECT id,draft,public_data FROM community_listings WHERE owner=? AND id=?').bind(owner,key).first();
-  const unpack=r=>r?{id:r.id,draft:JSON.parse(r.draft),published:r.public_data?JSON.parse(r.public_data):null}:null;
+  const unpack=async r=>r?{id:r.id,draft:JSON.parse(r.draft),draftHash:await communityHash(r.draft),published:r.public_data?JSON.parse(r.public_data):null}:null;
   if(name==='my_community'){
     const rows=await db.prepare('SELECT id,draft,public_data FROM community_listings WHERE owner=? ORDER BY updated_at DESC LIMIT 100').bind(owner).all();
-    return {profile:unpack(await profile()),listings:rows.results.map(unpack)};
+    return {profile:await unpack(await profile()),listings:await Promise.all(rows.results.map(unpack))};
   }
   if(name==='save_community_profile'){
     const data={alias:clean(a.alias,'별명'),region:clean(a.region,'지역'),skills:clean(a.skills,'기술'),bio:a.bio||''};
     const old=await profile(),key=old?.id||id();
     await db.prepare('INSERT INTO community_profiles(owner,id,draft,updated_at) VALUES(?,?,?,?) ON CONFLICT(owner) DO UPDATE SET draft=excluded.draft,updated_at=excluded.updated_at')
       .bind(owner,key,JSON.stringify(data),now()).run();
-    return {id:key,draft:data,published:!!old?.public_data};
+    return {id:key,draft:data,draftHash:await communityHash(JSON.stringify(data)),published:!!old?.public_data};
   }
   if(name==='save_community_listing'){
     const old=a.id?await listing(a.id):null;
@@ -57,17 +57,21 @@ async function communityCall(db,owner,name,a) {
     const key=old?.id||id();
     if(old)await db.prepare('UPDATE community_listings SET draft=?,updated_at=? WHERE owner=? AND id=?').bind(JSON.stringify(data),now(),owner,key).run();
     else await db.prepare('INSERT INTO community_listings(owner,id,draft,updated_at) VALUES(?,?,?,?)').bind(owner,key,JSON.stringify(data),now()).run();
-    return {id:key,draft:data,published:!!old?.public_data};
+    return {id:key,draft:data,draftHash:await communityHash(JSON.stringify(data)),published:!!old?.public_data};
   }
   if(name==='publish_community_profile'||name==='publish_community_listing'||name==='hide_community_entry'){
     if(a.confirm!=='확인')throw Error('공개 또는 숨김에 대한 사용자 확인이 필요합니다.');
     if(name==='publish_community_profile'){
       const p=await profile();if(!p)throw Error('프로필 초안을 먼저 저장하세요.');
-      await db.prepare('UPDATE community_profiles SET public_data=draft,updated_at=? WHERE owner=?').bind(now(),owner).run();return {id:p.id,published:true};
+      if(a.draftHash!==await communityHash(p.draft))throw Error('초안이 변경되었습니다. 다시 확인하세요.');
+      const r=await db.prepare('UPDATE community_profiles SET public_data=draft,updated_at=? WHERE owner=? AND draft=?').bind(now(),owner,p.draft).run();
+      if(!r.meta.changes)throw Error('초안이 변경되었습니다. 다시 확인하세요.');return {id:p.id,published:true};
     }
     if(name==='publish_community_listing'){
       const p=await listing(a.id);if(!p)throw Error('내 글을 찾지 못했습니다.');
-      await db.prepare('UPDATE community_listings SET public_data=draft,updated_at=? WHERE owner=? AND id=?').bind(now(),owner,a.id).run();return {id:a.id,published:true};
+      if(a.draftHash!==await communityHash(p.draft))throw Error('초안이 변경되었습니다. 다시 확인하세요.');
+      const r=await db.prepare('UPDATE community_listings SET public_data=draft,updated_at=? WHERE owner=? AND id=? AND draft=?').bind(now(),owner,a.id,p.draft).run();
+      if(!r.meta.changes)throw Error('초안이 변경되었습니다. 다시 확인하세요.');return {id:a.id,published:true};
     }
     if(a.kind==='profile'){
       const p=await profile();if(!p)throw Error('프로필을 찾지 못했습니다.');
