@@ -36,7 +36,7 @@
     const funnel = { applied: 0, interview: 0, offer: 0, started: 0 };
     let week = 0;
     const actions = [];
-    const add = (order, item, text) => actions.push({ order, id: item.id, label: `${item.company} · ${item.role}`, text });
+    const add = (order, item, text) => actions.push({ order, id: item.id, label: [item.company || '가게 이름 없음', item.role].filter(Boolean).join(' · '), text });
     const monday = weekStart(now);
     for (const item of list) {
       const r = reached(item, today);
