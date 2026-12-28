@@ -1,4 +1,4 @@
-const { app, BrowserWindow, WebContentsView, ipcMain, safeStorage, shell, session, dialog, Notification, nativeImage } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, safeStorage, shell, session, dialog, Notification, nativeImage, clipboard } = require('electron');
 const { spawn } = require('node:child_process');
 const http = require('node:http');
 const path = require('node:path');
@@ -28,6 +28,11 @@ const { createGoogleWorkspaceService } = require('./google-workspace-service.cjs
 const { getLiveUpdateBlocker } = require('./evolution/live-update-guard.cjs');
 const { OnlyChatRouterClient } = require('./providers/only-chat-router-client.cjs');
 const officeParser = require('officeparser');
+const { readAppCatalog, readPromoDrafts, readWorkInbox, blockerReminder } = require('./app-catalog-core.cjs');
+const promoQueueCore = require('./promo-queue-core.cjs');
+const salesCore = require('./sales-core.cjs');
+const globalCore = require('./global-core.cjs');
+const { readInquiries, localAnswer } = require('./local-answer-core.cjs');
 const { createClassCalendarService } = require('./calendar-reminder-core.cjs');
 const { isSafeOfficialSource, parseExamScheduleNotice, extractOfficialAttachmentUrls, parseExamScheduleOfficeAst } = require('./exam-schedule-core.cjs');
 const { syncSharedExamCatalog } = require('./shared-schedule-core.cjs');
@@ -2046,6 +2051,107 @@ ipcMain.handle('browser:read-page', async () => {
   return contents.executeJavaScript(`({url:location.href,title:document.title,text:(document.body?.innerText||'').slice(0,12000)})`);
 });
 
+ipcMain.handle('app-catalog:get', () => readAppCatalog());
+ipcMain.handle('app-catalog:drafts', () => readPromoDrafts());
+// Promo queue. Secom opens the site with the approved text copied; the person presses 등록.
+const promoQueueFile = () => path.join(app.getPath('userData'), 'secom-promo-queue.json');
+const promoQueue = () => promoQueueCore.sync(promoQueueCore.load(promoQueueFile()), [...readPromoDrafts(), ...readWorkInbox(), ...globalCore.drafts()]);
+const promoCatalog = () => readAppCatalog().apps;
+const savePromoQueue = (items) => promoQueueCore.annotate(promoQueueCore.save(promoQueueFile(), items), promoCatalog());
+ipcMain.handle('promo-queue:get', () => savePromoQueue(promoQueue()));
+ipcMain.handle('promo-queue:approve', (_event, ids, startAt) => savePromoQueue(promoQueueCore.approve(promoQueue(), Array.isArray(ids) ? ids : [], startAt, undefined, promoCatalog())));
+ipcMain.handle('promo-queue:confirm', (_event, id) => savePromoQueue(promoQueueCore.confirm(promoQueue(), String(id))));
+ipcMain.handle('promo-queue:report', (_event, id, result) => savePromoQueue(promoQueueCore.report(promoQueue(), String(id), result || {})));
+// Outreach. Secom only opens the phone or message app; the person presses call or send.
+const salesFile = () => path.join(app.getPath('userData'), 'secom-sales.json');
+const salesChange = (change) => salesCore.view(salesCore.save(salesFile(), change(salesCore.load(salesFile()))));
+const globalFile = () => path.join(app.getPath('userData'), 'secom-global.json');
+const globalChange = (change) => globalCore.view(globalCore.save(globalFile(), change(globalCore.load(globalFile()))));
+ipcMain.handle('global:get', () => globalCore.view(globalCore.load(globalFile())));
+ipcMain.handle('global:record', (_event, row) => globalChange((state) => globalCore.record(state, row || {})));
+ipcMain.handle('global:contact', (_event, contact) => globalChange((state) => globalCore.addContact(state, contact || {})));
+ipcMain.handle('global:unsubscribe', (_event, email) => globalChange((state) => globalCore.unsubscribe(state, String(email))));
+// PC agents read feedback from this file; no AI call and no token.
+const writeFeedbackInbox = (state) => {
+  try {
+    globalCore.save(path.join(path.dirname(require('./app-catalog-core.cjs').catalogPath()), 'feedback_inbox.json'), { items: state.feedback });
+  } catch (error) {
+    console.error('feedback inbox', error.message);
+  }
+};
+ipcMain.handle('global:outreach', (_event, address, input) => globalCore.outreachText(globalCore.load(globalFile()), String(address), input || {}));
+ipcMain.handle('global:feedback', (_event, input) => globalChange((state) => {
+  const next = globalCore.addFeedback(state, input || {});
+  writeFeedbackInbox(next);
+  return next;
+}));
+let lastDigestDay = '';
+const showDailyDigest = () => {
+  const now = new Date();
+  if (now.getHours() !== 18 || lastDigestDay === now.toDateString() || !Notification.isSupported()) return;
+  lastDigestDay = now.toDateString();
+  try { new Notification(globalCore.digest(globalCore.load(globalFile()))).show(); } catch (error) { console.error('digest', error.message); }
+};
+app.whenReady().then(() => {
+  if (!hiddenSmokeRequested) setInterval(showDailyDigest, 10 * 60 * 1000).unref();
+});
+const collectGlobalDownloads = async () => {
+  try {
+    const fetchJson = async (url) => (await fetch(url, { headers: { 'User-Agent': 'secom-career-desk' }, signal: AbortSignal.timeout(20000) })).json();
+    const { downloads } = await globalCore.collectDownloads(globalCore.load(globalFile()), fetchJson);
+    // Re-read so entries typed while the requests ran are kept.
+    globalCore.save(globalFile(), { ...globalCore.load(globalFile()), downloads });
+    const issues = (await globalCore.collectIssues(globalCore.load(globalFile()), fetchJson)).feedback;
+    const latest = globalCore.load(globalFile());
+    const known = new Set(latest.feedback.map((f) => `${f.app}|${f.text}`));
+    const merged = { ...latest, feedback: [...latest.feedback, ...issues.filter((f) => !known.has(`${f.app}|${f.text}`))].slice(-1000) };
+    globalCore.save(globalFile(), merged);
+    writeFeedbackInbox(merged);
+  } catch (error) {
+    console.error('global downloads', error.message);
+  }
+};
+app.whenReady().then(() => {
+  if (hiddenSmokeRequested) return;
+  setTimeout(collectGlobalDownloads, 2 * 60 * 1000).unref();
+  setInterval(collectGlobalDownloads, 6 * 60 * 60 * 1000).unref();
+});
+ipcMain.handle('sales:get', () => salesCore.view(salesCore.load(salesFile())));
+ipcMain.handle('sales:sender', (_event, sender) => salesChange((state) => salesCore.setSender(state, sender || {})));
+ipcMain.handle('sales:add', (_event, lead) => salesChange((state) => salesCore.addLead(state, lead || {})));
+ipcMain.handle('sales:mark', (_event, id, change) => salesChange((state) => salesCore.mark(state, String(id), change || {})));
+ipcMain.handle('sales:contact', async (_event, id, way) => {
+  const result = salesCore.contact(salesCore.load(salesFile()), String(id), String(way));
+  clipboard.writeText(result.text);
+  await shell.openExternal(result.url);
+  return salesCore.view(salesCore.save(salesFile(), result.state));
+});
+ipcMain.handle('local-answer:get', (_event, request) => localAnswer(String(request || '').slice(0, 200), { catalog: readAppCatalog(), queue: promoQueue(), inquiries: readInquiries() }));
+const openDuePromo = () => {
+  try {
+    const { items, due } = promoQueueCore.takeDue(promoQueue(), Date.now(), promoCatalog());
+    if (!due) return;
+    promoQueueCore.save(promoQueueFile(), items);
+    clipboard.writeText(due.text);
+    dockSecomAnd3FBrowser(due.url).catch(() => {});
+    if (Notification.isSupported()) new Notification({ title: `할 차례: ${due.app} (${due.kind === 'post' ? due.channel : due.kind})`, body: '문안을 복사해 뒀어요. 확인하고 직접 보낸 뒤 결과를 적어 주세요.' }).show();
+  } catch (error) {
+    console.error('promo queue', error.message);
+  }
+};
+app.whenReady().then(() => {
+  if (!hiddenSmokeRequested) setInterval(openDuePromo, 60 * 1000).unref();
+});
+// Repeat the oldest blocker while Secom is running: first after 1 minute, then every 4 hours.
+const remindBlockedWork = () => {
+  const reminder = blockerReminder(readAppCatalog(), new Date().getHours());
+  if (reminder && Notification.isSupported()) new Notification(reminder).show();
+};
+app.whenReady().then(() => {
+  if (hiddenSmokeRequested) return;
+  setTimeout(remindBlockedWork, 60 * 1000).unref();
+  setInterval(remindBlockedWork, 4 * 60 * 60 * 1000).unref();
+});
 ipcMain.handle('workspace:get-local-folder', () => localWorkspaceFolder);
 ipcMain.handle('workspace:choose-local-folder', async () => {
   const result = await dialog.showOpenDialog(windowRef, { title: '세콤 작업 폴더 선택', properties: ['openDirectory', 'createDirectory'] });
