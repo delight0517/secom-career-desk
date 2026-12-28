@@ -13,7 +13,7 @@
 </main>
 <nav aria-label="메뉴" id="nav"></nav>
 <script>
-const tabs=[['home','홈'],['application','지원'],['shift','근무'],['portfolio','포트폴리오'],['settings','설정']];
+const tabs=[['home','홈'],['application','지원'],['shift','근무'],['portfolio','포트폴리오'],['community','커뮤니티'],['settings','설정']];
 const labels={application:'지원 기록',shift:'근무 기록',portfolio:'포트폴리오',settings:'설정'};
 const schema={
 application:[['company','회사·가게','text'],['role','직무','text'],['status','상태',['관심','지원 준비','지원 완료','면접','합격','불합격','포기']],['deadline','마감일','date'],['url','공고 링크','url'],['notes','메모','textarea']],
@@ -35,8 +35,9 @@ el('editForm').onsubmit=async e=>{e.preventDefault();const args={};for(const [k,
 function nav(){el('nav').replaceChildren();for(const [key,label] of tabs){const b=button(label,()=>go(key),true);if(key===current)b.setAttribute('aria-current','page');el('nav').append(b)}}
 async function go(key){current=key;closeEditor();notice('');await render()}
 function card(kind,r){const a=node('article');a.append(node('h3',r.title||r.company||labels[kind]));if(r.status||r.state)a.append(node('span',r.status||r.state,'tag'));const detail=kind==='application'?[r.role,r.deadline&&'마감 '+r.deadline]:kind==='shift'?[r.date,r.start&&r.start+' ~ '+r.end,r.hourlyWage!=null&&'시급 '+r.hourlyWage.toLocaleString()+'원']:kind==='portfolio'?[r.content]:[r.targetRole,r.availability,r.weeklyGoal];a.append(node('p',detail.filter(Boolean).join(' · '),'muted'));if(r.notes)a.append(node('p',r.notes));if(r.url&&(r.url.startsWith("https://")||r.url.startsWith("http://"))){const link=node('a','링크 열기');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';a.append(link)}a.append(button('수정',()=>edit(kind,r),true));return a}
-async function render(){nav();const c=el('content');c.replaceChildren();const q=el('query').value.trim();
+async function render(){if(current==='community')return renderCommunity();nav();const c=el('content');c.replaceChildren();const q=el('query').value.trim();
 if(current==='home'){const data=await call('search_records',q?{query:q}:{});const p=node('div',undefined,'panel');p.append(node('h2',q?'검색 결과':'내 커리어 현황'));for(const k of ['application','shift','portfolio'])p.append(button(labels[k]+' '+data.records[k].length+'건',()=>go(k),true));p.append(node('p','표시된 수는 검색 결과 최대 50건 기준입니다.','eyebrow'));c.append(p);
+if(!q){const plan=node('div',undefined,'panel');plan.append(node('h2','다가오는 커리어 일정'));const output=node('div');plan.append(button('14일 일정 정리',async()=>{const r=await call('career_action_plan',{days:14});output.replaceChildren();for(const t of r.tasks)output.append(node('p',t.date+' · '+t.type+' · '+t.title));if(!r.tasks.length)output.append(node('p','다가오는 일정이 없어요.'))},true),output);c.append(plan);}
 if(!q){const find=node('div',undefined,'panel');find.append(node('h2','채용 사이트 검색'));const role=node('input');role.placeholder='직무 또는 키워드';const region=node('input');region.placeholder='지역 (선택)';const links=node('div');find.append(role,region,button('검색 링크 만들기',async()=>{if(!role.value.trim())throw Error('검색어를 입력해 주세요.');const result=await call('job_search_links',{query:role.value.trim(),region:region.value.trim()});links.replaceChildren();for(const item of result.links){const line=node('p');const a=node('a',item.name);a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';line.append(a);links.append(line)}links.append(node('p',result.note,'eyebrow'))},true),links);c.append(find)}
 if(q)for(const k of Object.keys(data.records))if(k!=='settings')for(const r of data.records[k])c.append(card(k,r));return}
 if(current==='settings'){const s=await call('get_settings');const p=node('div',undefined,'panel');p.append(node('h2','내 설정'),node('p',[s.settings.targetRole,s.settings.availability,s.settings.weeklyGoal].filter(Boolean).join('\n')||'아직 설정이 없어요.'));p.append(button('설정 수정',()=>edit('settings',s.settings)));c.append(p);return}
@@ -45,5 +46,7 @@ if(current==='shift'){const month=node('input');month.type='month';month.value=n
 const data=await call('search_records',{kind:current});const rows=data.records[current];if(!rows.length)c.append(node('p','아직 저장된 기록이 없어요.','muted'));for(const r of rows)c.append(card(current,r));
 }
 el('search').onclick=()=>go('home').catch(e=>notice(e.message));el('query').addEventListener('keydown',e=>{if(e.key==='Enter')el('search').click()});
+/* COMMUNITY_UI */
 render().catch(e=>notice(e.message));
 </script></body></html>
+
