@@ -9,7 +9,9 @@
     "test": "node --test test/*.test.cjs shared-schedule-service/test/*.test.cjs release/*.test.cjs",
     "build:core": "node release/build-core.cjs",
     "build:win": "npm run build:core && electron-builder --config release/builder.cjs --win nsis --publish never",
-    "build:store": "npm run build:core && node release/build-store.cjs"
+    "build:store": "npm run build:core && node release/build-store.cjs",
+    "cloud:start": "node cloud/src/server.cjs",
+    "cloud:cli": "node cloud/src/cli.cjs"
   },
   "dependencies": {
     "electron-updater": "^6.6.0",
