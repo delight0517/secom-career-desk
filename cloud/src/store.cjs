@@ -1,21 +1,24 @@
 'use strict';
 // SQLite store for Secom Cloud. Every row belongs to one user; every query is
 // scoped by user_id so one account can never read another's data.
-const { DatabaseSync } = require('node:sqlite');
 const crypto = require('node:crypto');
 
-const KINDS = ['application', 'workspace', 'task', 'profile', 'library'];
+const KINDS = ['application', 'workspace', 'task', 'profile', 'library', 'shift', 'availability'];
 const SCOPES = ['sync', 'mcp', 'all'];
 const MAX_DATA_BYTES = 256 * 1024;
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const nowIso = () => new Date().toISOString();
 
+// file: SQLite 파일 경로, 또는 prepare/exec/transaction을 가진 객체(Cloudflare 저장소).
 function openStore(file = ':memory:') {
-  const db = new DatabaseSync(file);
+  let db = file;
+  if (typeof file === 'string') {
+    const { DatabaseSync } = require('node:sqlite');
+    db = new DatabaseSync(file);
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  }
   db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, time_zone TEXT NOT NULL DEFAULT 'Asia/Seoul',
       rev INTEGER NOT NULL DEFAULT 0, last_desktop_sync TEXT, created_at TEXT NOT NULL);
@@ -34,6 +37,7 @@ function openStore(file = ':memory:') {
   `);
 
   const tx = (fn) => (...args) => {
+    if (db.transaction) return db.transaction(() => fn(...args));
     db.exec('BEGIN IMMEDIATE');
     try { const out = fn(...args); db.exec('COMMIT'); return out; }
     catch (error) { db.exec('ROLLBACK'); throw error; }

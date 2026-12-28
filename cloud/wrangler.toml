@@ -1,0 +1,15 @@
+name = "secom-mcp"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+# 주소에 열쇠가 들어 있어 요청 기록을 남기지 않습니다.
+observability = { enabled = false }
+
+[[durable_objects.bindings]]
+name = "SECOM_DATA"
+class_name = "SecomData"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SecomData"]

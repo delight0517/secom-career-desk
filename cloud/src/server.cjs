@@ -12,6 +12,7 @@ const http = require('node:http');
 const { createMcpDispatcher } = require('./secom-mcp-core.cjs');
 const { createCloudBackend } = require('./tools.cjs');
 const { ALBA_TOOL } = require('./alba.cjs');
+const { SHIFT_TOOLS } = require('./shifts.cjs');
 
 const MAX_BODY = 2 * 1024 * 1024;
 const RATE_PER_MIN = 240;
@@ -65,7 +66,7 @@ function createServer(store, { allowedOrigins = (process.env.SECOM_ALLOWED_ORIGI
       if (isMcp) {
         if (req.method !== 'POST') return send(res, 405, { error: 'use POST' }, { allow: 'POST' });
         const payload = await readJson(req);
-        const reply = await createMcpDispatcher(createCloudBackend(store, who.userId), { extraTools: [ALBA_TOOL] }).handle(payload);
+        const reply = await createMcpDispatcher(createCloudBackend(store, who.userId), { extraTools: [ALBA_TOOL, ...SHIFT_TOOLS] }).handle(payload);
         if (reply === null) { res.writeHead(202); return res.end(); }
         return send(res, 200, reply);
       }

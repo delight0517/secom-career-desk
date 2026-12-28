@@ -29,6 +29,16 @@ ChatGPT는 인터넷의 HTTPS 주소만 붙고, 인증은 OAuth 또는 없음입
 
 `prepare_alba_application`: 공고 글 → 요일·시간·시급, 못 하는 시간과 겹침, 지원 문장. 보내지 않습니다.
 
+## 알바 근무 기록 도구
+
+`add_shift`(근무 기록·일정), `list_shifts`(이번 주), `estimate_pay`(예상 알바비, 세전·수당 제외), `set_available_hours` / `get_available_hours`.
+
+## 인터넷에 올리기 (Cloudflare 무료 요금제, 혼자 쓰기)
+
+    node cloud/deploy.cjs
+
+끝나면 홈 폴더의 `secom-chatgpt-address.txt`에 있는 주소를 ChatGPT의 플러그인 → + → Add custom MCP server에 넣고 인증은 없음으로 고릅니다. 데스크톱 세콤 자료와의 동기화는 아직 이 배포에 없습니다.
+
 ## Safety
 
 - Every read and write is scoped to one user id; other accounts are never visible (tested).
