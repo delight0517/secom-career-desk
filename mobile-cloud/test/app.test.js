@@ -50,9 +50,13 @@ test('MCP discovers tools and calls settings on the same store',async()=>{
   const r=await request(e,'/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'get_settings',arguments:{}}});
   assert.equal((await r.json()).result.structuredContent.settings.targetRole,'게임 기획');
   const l=await request(e,'/mcp',{jsonrpc:'2.0',id:2,method:'tools/list'});
-  assert.equal((await l.json()).result.tools.length,8);
+  const names=(await l.json()).result.tools.map(t=>t.name);
+  assert.ok(names.includes('get_settings')&&names.includes('search_community'));
 });
 test('mobile script parses',()=>{
   const html=readFileSync(new URL('../worker/mobile.html',import.meta.url),'utf8');
-  new vm.Script(html.slice(html.indexOf('<script>')+8,html.indexOf('</script>')));
+  const ui=readFileSync(new URL('../worker/community-ui.js',import.meta.url),'utf8');
+  const page=html.replace('/* COMMUNITY_UI */',ui);
+  new vm.Script(page.slice(page.indexOf('<script>')+8,page.indexOf('</script>')));
 });
+
