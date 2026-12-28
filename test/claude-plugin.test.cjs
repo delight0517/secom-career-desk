@@ -20,7 +20,7 @@ test('plugin manifest, marketplace and MCP config are consistent and hold no sec
   assert.ok(entry, 'marketplace lists the plugin');
   assert.equal(path.resolve(ROOT, entry.source), PLUGIN);
   const mcp = readJson(path.join(PLUGIN, '.mcp.json')).mcpServers;
-  assert.deepEqual(Object.keys(mcp).sort(), ['secom', 'secom-cloud']);
+  assert.deepEqual(Object.keys(mcp).sort(), ['secom', 'secom-cloud', 'secom-promo']);
   assert.match(mcp.secom.args[0], /^\$\{CLAUDE_PLUGIN_ROOT\}\//);
   assert.equal(mcp['secom-cloud'].headers.Authorization, 'Bearer ${SECOM_API_TOKEN:-}');
   for (const file of walk(PLUGIN)) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /sck_[\w-]{20,}/, `${file} has a token`);
