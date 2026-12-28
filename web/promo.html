@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com; style-src 'self' 'unsafe-inline'">
+<meta name="robots" content="noindex">
+<title>세콤 홍보</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#1c2536;--sub:#66738a;--line:#e1e6f0;--blue:#2f62d9}
+@media(prefers-color-scheme:dark){:root{--bg:#10141d;--card:#1a2030;--ink:#eef1f8;--sub:#9aa6bd;--line:#2c3447;--blue:#7ba2ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:480px;margin:0 auto;padding:16px}h1{font-size:22px;margin:6px 0}h2{font-size:17px;margin:20px 0 8px}.sub{color:var(--sub);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
+textarea,input{font:inherit;width:100%;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card);color:var(--ink);margin:4px 0}
+button,a.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 14px;text-decoration:none;display:inline-block}
+button.pri{background:var(--blue);border-color:var(--blue);color:var(--bg);font-weight:700;width:100%}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+</style></head><body>
+<main>
+<h1>세콤 홍보</h1>
+<p class="sub">열 때마다 하루 한 개씩 초안이 쌓여요. 읽고 고른 글을 한 번에 승인한 뒤 하나씩 공유해요. 올리기는 직접 눌러요. 기록은 이 폰에만 남아요.</p>
+<p id="msg" class="sub" role="status"></p>
+<div id="list"></div>
+<button class="pri" id="approve">선택한 글 승인</button>
+<h2>승인한 글</h2><div id="ready"></div>
+<div class="btns"><button id="more">초안 하나 더 만들기</button><button id="devlog">개발 일지 초안 만들기</button></div>
+<h2>올린 글</h2><div id="done"></div>
+<h2>홍보 대상 추가</h2>
+<form id="add" class="card">
+<input id="name" placeholder="이름" maxlength="40" required>
+<input id="url" type="url" placeholder="https:// 주소" pattern="https://.+" required>
+<input id="line" placeholder="한 줄 소개 (사실만)" maxlength="200" required>
+<button>추가</button>
+</form>
+</main>
+<script src="promo-core.js"></script><script src="promo.js"></script>
+</body></html>
