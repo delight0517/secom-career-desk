@@ -50,11 +50,19 @@
         ${data.items.length ? '' : `<div class="card"><b>처음이면 이 순서로 해요</b><p>1. [내 시간]에서 일 못 하는 시간을 눌러요.<br>2. [공고 추가]에 공고 글을 붙여넣어요.<br>3. 겹침을 보고 지원 문장을 복사해 보내요.</p><p class="sub">가입이 없고, 기록은 이 기기에만 남아요. 아이폰은 Safari 공유 버튼 → "홈 화면에 추가". 홈 화면 앱은 Safari와 기록이 따로예요.</p></div>`}
         <div class="card grid4"><div><div class="big">${f.applied}</div>지원</div><div><div class="big">${f.interview}</div>면접</div><div><div class="big">${f.offer}</div>합격</div><div><div class="big">${f.started}</div>첫 출근</div></div>
         <p class="sub">이번 주 지원 ${s.week} / ${s.goal}건</p>
+        <div class="card"><b>가는 곳에서 사람 만나기</b><p class="sub">이야기를 나누거나, 궁금한 사람을 찾아요. 세코맵이 열리고 검색어와 날짜가 채워져요.</p>
+          <label for="meetWhere">어디에 가요?</label><input id="meetWhere" maxlength="50" placeholder="예: 부산">
+          <label for="meetDate">날짜</label><input id="meetDate" type="date">
+          <div class="btns"><a class="btn" data-meet="meet">내 이야기 나누기</a><a class="btn" data-meet="wish">궁금한 사람 찾기</a></div></div>
+        <div class="card"><b>나만의 방</b><p class="sub">내 음악을 틀고, 같이 하고 싶은 게임을 모아 두는 방이에요.</p>
+          <div class="btns"><a class="btn" href="https://brainwire-games-edge.rogan2534.workers.dev/games/room-clean/market/room/">내 방 들어가기</a></div></div>
         ${s.actions.length ? '<h2>오늘 할 일</h2>' + s.actions.map(a => `<div class="card" data-open="${esc(a.id)}"><b>${esc(a.label)}</b><p class="sub">${esc(a.text)}</p></div>`).join('') : ''}
         <h2>공고 (덜 겹치는 순)</h2>
         ${[...data.items].sort((a, b) => rank(a) - rank(b)).map(i => `<div class="card"><div class="row"><b>${esc(i.company)}</b><span class="sub">${esc(i.status)}</span></div>
           <p class="sub">${esc((i.days || []).map(d => DAYS[d]).join('·'))} ${esc(i.start || '')}${i.end ? '~' + esc(i.end) : ''} ${i.pay ? '· 시급 ' + Number(i.pay).toLocaleString('ko-KR') + '원' : ''}</p>${badge(i)}
           <div class="btns"><button data-open="${esc(i.id)}">열기</button></div></div>`).join('') || '<p class="sub">아직 없어요.</p>'}`;
+      const link = () => view.querySelectorAll('[data-meet]').forEach(el => { el.href = 'https://brainwire-games-edge.rogan2534.workers.dev/games/room-clean/market/?' + new URLSearchParams({ kind: el.dataset.meet, q: $('#meetWhere', view).value.trim(), date: $('#meetDate', view).value }) + '#semap'; });
+      $('#meetWhere', view).oninput = link; $('#meetDate', view).oninput = link; link();
     },
 
     add(id) {
