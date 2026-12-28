@@ -1,5 +1,7 @@
-// 세콤을 Cloudflare 무료 요금제에 올리는 진입점. 혼자 쓰는 용도: 주소 /mcp/<SECOM_KEY> 가 곧 열쇠입니다.
-// ChatGPT 커넥터에는 "인증 없음"으로 이 주소를 넣습니다. 로그인(OAuth)은 다음 단계입니다.
+// 세콤을 Cloudflare 무료 요금제에 올리는 진입점. 혼자 쓰는 용도로, 모든 요청에 SECOM_KEY가 있어야 합니다.
+//   POST /mcp/<SECOM_KEY>                         ChatGPT 커넥터용(헤더를 못 넣어서 주소가 곧 열쇠)
+//   POST /mcp  + Authorization: Bearer <SECOM_KEY>  Claude 플러그인용(열쇠가 주소·기록에 남지 않음)
+// 로그인(OAuth)은 다음 단계입니다.
 import { DurableObject } from 'cloudflare:workers';
 import storeModule from './store.cjs';
 import core from './secom-mcp-core.cjs';
@@ -30,8 +32,8 @@ export class SecomData extends DurableObject {
     const row = this.store.db.prepare('SELECT id FROM users LIMIT 1').get();
     this.userId = row ? row.id : this.store.createUser('owner@secom.local').id;
   }
-  async mcp(payload) {
-    const backend = tools.createCloudBackend(this.store, this.userId, { actor: 'ChatGPT (세콤 MCP)' });
+  async mcp(payload, actor = 'ChatGPT (세콤 MCP)') {
+    const backend = tools.createCloudBackend(this.store, this.userId, { actor });
     return core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, ...shifts.SHIFT_TOOLS] }).handle(payload);
   }
 }
@@ -42,17 +44,23 @@ export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === '/healthz') return json({ ok: true });
-    const given = (pathname.match(/^\/mcp\/([\w-]+)$/) || [])[1];
+    const inPath = (pathname.match(/^\/mcp\/([\w-]+)$/) || [])[1];
+    const header = String(request.headers.get('authorization') || '');
+    const inHeader = pathname === '/mcp' && header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const given = inPath || inHeader;
     // 열쇠가 없거나 짧게 설정되면 아무도 못 들어옵니다.
     if (!given || !env.SECOM_KEY || env.SECOM_KEY.length < 32
-      || !crypto.subtle.timingSafeEqual(await digest(given), await digest(env.SECOM_KEY))) return json({ error: 'not found' }, 404);
+      || !crypto.subtle.timingSafeEqual(await digest(given), await digest(env.SECOM_KEY))) {
+      return pathname === '/mcp' ? json({ error: 'unauthorized' }, 401, { 'www-authenticate': 'Bearer' }) : json({ error: 'not found' }, 404);
+    }
     if (request.method !== 'POST') return json({ error: 'use POST' }, 405, { allow: 'POST' });
     if (!String(request.headers.get('content-type')).startsWith('application/json')) return json({ error: 'content-type must be application/json' }, 415);
     const text = await request.text();
     if (text.length > MAX_BODY) return json({ error: 'body too large' }, 413);
     let payload;
     try { payload = JSON.parse(text); } catch { return json({ error: 'invalid JSON' }, 400); }
-    const reply = await env.SECOM_DATA.get(env.SECOM_DATA.idFromName('owner')).mcp(payload);
+    const actor = inHeader ? 'Claude (세콤 플러그인)' : 'ChatGPT (세콤 MCP)';
+    const reply = await env.SECOM_DATA.get(env.SECOM_DATA.idFromName('owner')).mcp(payload, actor);
     return reply === null ? new Response(null, { status: 202 }) : json(reply);
   },
 };

@@ -25,6 +25,7 @@ process.on('unhandledRejection', (reason) => { if (!writeHiddenSmokeError(reason
 const { isGoogleQuotaResponse, quotaResponseSummary } = require('./gmail-monitor-core.cjs');
 const { GOOGLE_GMAIL_SCOPE, GOOGLE_ACCOUNT_SCOPES, googleScopesForFeatures, normalizeGoogleScopes, hasGoogleScope, needsGoogleAuthorization, canStartGoogleAuthorization } = require('./google-auth-core.cjs');
 const { createGoogleWorkspaceService } = require('./google-workspace-service.cjs');
+const { startSecomMcpServer } = require('./secom-mcp-server.cjs');
 const { getLiveUpdateBlocker } = require('./evolution/live-update-guard.cjs');
 const { OnlyChatRouterClient } = require('./providers/only-chat-router-client.cjs');
 const officeParser = require('officeparser');
@@ -539,6 +540,82 @@ async function startAgentBridge() {
   const info = { version: 1, host: '127.0.0.1', port: agentBridgeServer.address().port, token, pid: process.pid, endpoints: ['/v1/status', '/v1/chat', '/v1/publish-handoff'] };
   await fs.promises.writeFile(agentBridgeInfoPath, JSON.stringify(info), { encoding: 'utf8', mode: 0o600 });
 }
+/* SECOM_MCP_BEGIN: Claude/MCP control endpoint (loopback only, token in userData/secom-mcp.json) */
+let secomMcpHandle = null;
+const SECOM_MCP_MAIN_TOOLS = new Set(['list_library', 'read_library_item', 'save_library_document']);
+const SECOM_MCP_WRITE_TOOLS = new Set(['upsert_application', 'append_profile_note', 'add_task', 'update_task']);
+const SECOM_MCP_INBOX_NOTE = 'Claude가 세콤 MCP로 저장한 문서';
+async function secomMcpRenderer(name, args) {
+  if (!windowRef || windowRef.isDestroyed() || windowRef.webContents.isDestroyed()) throw new Error('세콤 창이 닫혀 있습니다. 세콤을 다시 열어 주세요.');
+  if (!rendererReady || windowRef.webContents.isLoading()) throw new Error('세콤 화면을 불러오는 중입니다. 잠시 뒤 다시 시도하세요.');
+  const script = `window.secomControl ? window.secomControl.call(${JSON.stringify(name)}, ${JSON.stringify(args || {})}) : ({ ok: false, error: '세콤 화면이 아직 준비되지 않았습니다.' })`;
+  const reply = await windowRef.webContents.executeJavaScript(script, false);
+  if (!reply || reply.ok !== true) throw new Error((reply && reply.error) || '세콤 화면에서 요청을 처리하지 못했습니다.');
+  return reply.value;
+}
+async function secomMcpSaveLibraryDocument({ name, content, category }) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('이 PC의 보안 저장소를 쓸 수 없어 자료실 목록을 저장할 수 없습니다. 파일은 만들지 않았습니다.');
+  const text = String(content || '');
+  if (!text.trim()) throw new Error('저장할 내용이 비어 있습니다.');
+  if (text.length > 200000) throw new Error('문서는 200,000자까지 저장할 수 있습니다.');
+  const stem = safeLibraryName(String(name || '').replace(/\.(md|markdown|txt)$/i, ''));
+  if (category && !CATEGORY_IDS.includes(category)) throw new Error(`분류 id는 다음 중 하나여야 합니다: ${CATEGORY_IDS.join(', ')}`);
+  const chosen = category || classifyByTitle(`${stem}.md`);
+  const root = await ensureCareerLibraryRoot();
+  let target = safeLibraryRelative(root, CATEGORIES[chosen].folder, `${stem}.md`);
+  for (let n = 2; fs.existsSync(target) && n < 100; n++) target = safeLibraryRelative(root, CATEGORIES[chosen].folder, `${stem} (${n}).md`);
+  await fs.promises.mkdir(path.dirname(target), { recursive: true });
+  await fs.promises.writeFile(target, text, { encoding: 'utf8', flag: 'wx' });
+  const id = crypto.randomUUID();
+  const importedAt = new Date().toISOString();
+  const item = { id, title: path.basename(target), category: chosen, summary: '', tags: ['Claude'], extension: '.md', sizeBytes: Buffer.byteLength(text, 'utf8'), importedAt, sourceFolder: SECOM_MCP_INBOX_NOTE, relativePath: path.relative(root, target), path: target, sha256: crypto.createHash('sha256').update(text).digest('hex'), previewText: text.slice(0, 60000) };
+  careerLibraryItems.set(id, item);
+  localCareerResources.set(id, { path: target, kind: 'file', addedAt: importedAt });
+  try { await persistCareerLibraryCatalog(); await persistCareerResourceLinks(); }
+  catch (error) { careerLibraryItems.delete(id); localCareerResources.delete(id); await fs.promises.unlink(target).catch(() => {}); throw error; }
+  return { saved: true, item: publicCareerLibraryItem(item), folder: CATEGORIES[chosen].folder, fileName: path.basename(target) };
+}
+async function secomMcpMainTool(name, args) {
+  if (name === 'list_library') {
+    const query = String(args.query || '').trim().toLowerCase();
+    const all = [...careerLibraryItems.values()].map(publicCareerLibraryItem)
+      .filter(item => (!args.category || item.category === args.category) && (!query || [item.title, item.summary, ...(item.tags || [])].some(value => String(value || '').toLowerCase().includes(query))));
+    return { total: all.length, categories: Object.fromEntries(CATEGORY_IDS.map(id => [id, CATEGORIES[id].label])), items: all.slice(0, args.limit || 100) };
+  }
+  if (name === 'read_library_item') {
+    const item = careerLibraryItems.get(String(args.id || ''));
+    if (!item) throw new Error('그 id의 자료를 찾지 못했습니다. list_library로 확인하세요.');
+    const text = redactCareerPrivateText(String(item.previewText || ''));
+    const max = args.maxChars || 12000;
+    return { item: publicCareerLibraryItem(item), text: text.slice(0, max), truncated: text.length > max, note: item.previewText ? '' : '이 자료는 본문 미리보기가 없습니다(이미지·지원하지 않는 형식일 수 있습니다).' };
+  }
+  if (name === 'save_library_document') return secomMcpSaveLibraryDocument(args);
+  throw new Error(`unknown main tool ${name}`);
+}
+const secomMcpBackend = {
+  async callTool(name, args) {
+    if (SECOM_MCP_MAIN_TOOLS.has(name)) return secomMcpMainTool(name, args);
+    if (name === 'secom_status') {
+      const status = { app: 'Secom Career Desk', version: app.getVersion(), libraryItems: careerLibraryItems.size, windowOpen: Boolean(windowRef && !windowRef.isDestroyed()) };
+      try { return { ...status, rendererReady: true, ...(await secomMcpRenderer(name, args)) }; }
+      catch (error) { return { ...status, rendererReady: false, rendererError: error.message }; }
+    }
+    const value = await secomMcpRenderer(name, args);
+    if (SECOM_MCP_WRITE_TOOLS.has(name)) { try { windowRef.webContents.session.flushStorageData(); } catch { /* best effort: Chromium also commits on its own shortly after */ } }
+    if (name === 'open_mail_draft_for_review' && windowRef && !windowRef.isDestroyed()) {
+      if (windowRef.isMinimized()) windowRef.restore();
+      windowRef.flashFrame(true);
+    }
+    return value;
+  },
+};
+async function startSecomMcp() {
+  if (secomMcpHandle) return secomMcpHandle;
+  secomMcpHandle = await startSecomMcpServer({ userData: app.getPath('userData'), backend: secomMcpBackend, log: (...parts) => console.error(...parts) });
+  if (secomMcpHandle) console.log(`Secom MCP ready at ${secomMcpHandle.url}`);
+  return secomMcpHandle;
+}
+/* SECOM_MCP_END */
 function runAsideTool(name, args, timeoutMs = 20 * 60 * 1000) {
   return new Promise((resolve, reject) => {
     let child;
@@ -1897,6 +1974,10 @@ app.whenReady().then(async () => {
   if (!smokeUi && !smokeAsideChat && !smokeUserFlow && !smokeBrowser && !smokeChatGPTRecovery) {
     try { await startAgentBridge(); }
     catch (error) { console.error('Secom background chat bridge unavailable:', error.message || error); }
+  }
+  if (!smokeUi && !smokeAsideChat && !smokeUserFlow && !smokeBrowser && !smokeChatGPTRecovery && !smokeAgentBridge && !smokeCareerLibraryContext) {
+    try { await startSecomMcp(); }
+    catch (error) { console.error('Secom MCP unavailable:', error.message || error); }
   }
   sendState();
 });
