@@ -1,0 +1,30 @@
+# 윈도우 설치 파일을 만들어 아티팩트로 올립니다. 릴리스 게시는 하지 않습니다 (--publish never).
+name: Windows build
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Secom-Career-Desk-windows
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
