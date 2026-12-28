@@ -7,6 +7,7 @@
 const crypto = require('node:crypto');
 const { STATUSES, TASK_STATUSES } = require('./secom-mcp-core.cjs');
 const { prepareAlba } = require('./alba.cjs');
+const { createShiftHandlers } = require('./shifts.cjs');
 
 const APPLIED = ['지원 완료', '접수 확인', '면접', '합격', '불합격'];
 const CLOSED = ['합격', '불합격', '포기', '지원 안 함', '지원 실패'];
@@ -199,6 +200,8 @@ function createCloudBackend(store, userId, { actor = 'Claude (세콤 클라우�
       return { queued: true, sent: false, commandId: command.id, note: '세콤 데스크톱이 다음에 동기화할 때 검토 화면에 초안이 뜹니다. 사용자가 직접 "보내기"를 눌러야 발송됩니다.' };
     },
   };
+
+  Object.assign(handlers, createShiftHandlers(store, userId, today, actor));
 
   return {
     tools: Object.keys(handlers),
