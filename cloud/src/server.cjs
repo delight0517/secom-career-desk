@@ -13,6 +13,7 @@ const { createMcpDispatcher } = require('./secom-mcp-core.cjs');
 const { createCloudBackend } = require('./tools.cjs');
 const { ALBA_TOOL } = require('./alba.cjs');
 const { SHIFT_TOOLS } = require('./shifts.cjs');
+const { SUBMISSION_TOOLS, decideSubmission } = require('./submissions.cjs');
 
 const MAX_BODY = 2 * 1024 * 1024;
 const RATE_PER_MIN = 240;
@@ -66,7 +67,7 @@ function createServer(store, { allowedOrigins = (process.env.SECOM_ALLOWED_ORIGI
       if (isMcp) {
         if (req.method !== 'POST') return send(res, 405, { error: 'use POST' }, { allow: 'POST' });
         const payload = await readJson(req);
-        const reply = await createMcpDispatcher(createCloudBackend(store, who.userId), { extraTools: [ALBA_TOOL, ...SHIFT_TOOLS] }).handle(payload);
+        const reply = await createMcpDispatcher(createCloudBackend(store, who.userId), { extraTools: [ALBA_TOOL, ...SHIFT_TOOLS, ...SUBMISSION_TOOLS] }).handle(payload);
         if (reply === null) { res.writeHead(202); return res.end(); }
         return send(res, 200, reply);
       }
@@ -79,6 +80,17 @@ function createServer(store, { allowedOrigins = (process.env.SECOM_ALLOWED_ORIGI
       }
       if (url.pathname === '/v1/commands' && req.method === 'GET') {
         return send(res, 200, { commands: store.listCommands(who.userId, url.searchParams.get('status') || 'pending') });
+      }
+      // 원서 접수 승인함: 사용자 기기(sync|all 토큰)에서만. MCP 도구에는 승인이 없습니다.
+      if (url.pathname === '/v1/submissions' && req.method === 'GET') {
+        const state = url.searchParams.get('state');
+        return send(res, 200, { items: store.list(who.userId, 'submission').map((r) => ({ id: r.id, ...r.data })).filter((x) => !state || x.state === state) });
+      }
+      const d = url.pathname.match(/^\/v1\/submissions\/(sub_[\w-]+)\/decision$/);
+      if (d && req.method === 'POST') {
+        const body = await readJson(req);
+        const result = decideSubmission(store, who.userId, d[1], body && body.decision, (body && body.device) || 'phone');
+        return send(res, result ? 200 : 404, result || { error: 'no submission with that id' });
       }
       const m = url.pathname.match(/^\/v1\/commands\/(cmd_[\w-]+)$/);
       if (m && req.method === 'POST') {

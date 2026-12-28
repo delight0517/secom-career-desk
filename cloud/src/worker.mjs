@@ -8,6 +8,7 @@ import core from './secom-mcp-core.cjs';
 import tools from './tools.cjs';
 import alba from './alba.cjs';
 import shifts from './shifts.cjs';
+import submissions from './submissions.cjs';
 
 const MAX_BODY = 512 * 1024;
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
@@ -34,7 +35,7 @@ export class SecomData extends DurableObject {
   }
   async mcp(payload, actor = 'ChatGPT (세콤 MCP)') {
     const backend = tools.createCloudBackend(this.store, this.userId, { actor });
-    return core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, ...shifts.SHIFT_TOOLS] }).handle(payload);
+    return core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, ...shifts.SHIFT_TOOLS, ...submissions.SUBMISSION_TOOLS] }).handle(payload);
   }
 }
 
