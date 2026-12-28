@@ -28,6 +28,8 @@ const TOOLS = [
     targetRole: str('목표 직무',{maxLength:160}), availability: str('일할 수 있는 시간',{maxLength:1000}),
     weeklyGoal: str('주간 목표',{maxLength:1000})
   }, [], false),
+  ...communityTools(),
+  ...careerTools(),
   tool('job_search_links','채용 사이트 검색 링크를 만듭니다. 실시간 공고를 조회하지 않습니다.',{
     query: str('직무 또는 키워드',{maxLength:100}), region: str('지역',{maxLength:60})
   }, ['query'])
@@ -112,6 +114,7 @@ function createBackend(db, owner) {
           {name:'사람인 검색',url:'https://www.saramin.co.kr/zf_user/search?searchword='+q},
           {name:'워크넷 검색',url:'https://www.work24.go.kr/' }],note:'검색 링크이며 공고의 현재 상태는 각 사이트에서 확인하세요.'};
       }
+      default: return ['career_action_plan','prepare_interview','compare_applications'].includes(name) ? careerCall(db,owner,name,args) : communityCall(db,owner,name,args);
     }
   };
 }
@@ -152,9 +155,10 @@ export default {
     let body; try {const text=await request.text(); if(text.length>64000) return json({error:'요청이 너무 큽니다.'},413); body=JSON.parse(text);} catch {return json({error:'잘못된 JSON'},400);}
     const backend=createBackend(env.DB,owner);
     if (url.pathname==='/api') {
-      try {return json(await backend(body.name,body.arguments||{}));} catch(error) {return json({error:error.message},400);}
+      try {if(body.name==='create_external_link_code') return json(await createExternalLinkCode(env.DB,owner)); return json(await backend(body.name,body.arguments||{}));} catch(error) {return json({error:error.message},400);}
     }
     const result=await handleRpc(body,backend);
     return result===null ? new Response(null,{status:202}) : json(result);
   }
 };
+
