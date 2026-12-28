@@ -19,10 +19,10 @@ async function call(db,owner,name,args={}){
 }
 test('profiles are opt-in and drafts do not replace published data',async()=>{
   const db=database();
-  await call(db,'alice','save_community_profile',{alias:'A',region:'대전',skills:'기획'});
+  const profile=(await call(db,'alice','save_community_profile',{alias:'A',region:'대전',skills:'기획'})).data;
   assert.deepEqual((await call(db,'bob','search_community',{kind:'profile'})).data.entries,[]);
   assert.equal((await call(db,'alice','publish_community_profile',{})).status,400);
-  await call(db,'alice','publish_community_profile',{confirm:'확인'});
+  await call(db,'alice','publish_community_profile',{confirm:'확인',draftHash:profile.draftHash});
   await call(db,'alice','save_community_profile',{alias:'B',region:'서울',skills:'개발'});
   assert.equal((await call(db,'bob','search_community',{kind:'profile',region:'대전'})).data.entries[0].alias,'A');
   await call(db,'alice','hide_community_entry',{kind:'profile',confirm:'확인'});
@@ -32,15 +32,16 @@ test('listings are isolated, published separately, and matched to private prefer
   const db=database();
   const d={kind:'job',title:'게임 기획자',region:'세종',alias:'스튜디오',description:'게임 기획 채용'};
   const saved=(await call(db,'alice','save_community_listing',d)).data;
-  assert.equal((await call(db,'bob','publish_community_listing',{id:saved.id,confirm:'확인'})).status,400);
+  assert.equal((await call(db,'bob','publish_community_listing',{id:saved.id,confirm:'확인',draftHash:saved.draftHash})).status,400);
   assert.deepEqual((await call(db,'bob','search_community',{kind:'job'})).data.entries,[]);
-  await call(db,'alice','publish_community_listing',{id:saved.id,confirm:'확인'});
+  await call(db,'alice','publish_community_listing',{id:saved.id,confirm:'확인',draftHash:saved.draftHash});
   await call(db,'bob','save_settings',{targetRole:'게임 기획'});
   const matched=(await call(db,'bob','recommend_community_jobs')).data.entries;
   assert.equal(matched[0].id,saved.id);
   assert.ok(!('owner' in matched[0]));
   await call(db,'alice','save_community_listing',{...d,id:saved.id,title:'수정 초안'});
   assert.equal((await call(db,'bob','search_community',{kind:'job'})).data.entries[0].title,d.title);
+  assert.equal((await call(db,'alice','publish_community_listing',{id:saved.id,confirm:'확인',draftHash:saved.draftHash})).status,400);
   await call(db,'alice','hide_community_entry',{kind:'listing',id:saved.id,confirm:'확인'});
   assert.deepEqual((await call(db,'bob','search_community',{kind:'job'})).data.entries,[]);
 });
