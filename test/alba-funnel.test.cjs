@@ -49,3 +49,8 @@ test('연락 확인일을 뒤로 잡았으면 그전에는 알리지 않는다',
   const data = summarize([job(1, { status: '지원 완료', appliedAt: at(10), followup: '2026-12-30' })], { now });
   assert.equal(data.actions.length, 0);
 });
+
+test('가게 이름과 하는 일이 없어도 할 일 제목이 깨지지 않는다', () => {
+  const data = summarize([{ id: 'x', genre: '알바', status: '합격' }], { now });
+  assert.equal(data.actions[0].label, '가게 이름 없음');
+});
