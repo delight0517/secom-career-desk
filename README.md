@@ -1,5 +1,16 @@
 # Secom Career Desk
 
+Windows용 취업 준비와 일정 관리 워크스페이스입니다. 지원 기록, 취업 문서, 수업과 시험 일정을 한곳에서 관리합니다.
+
+## 빠른 시작
+
+1. [최신 공개 릴리스](https://github.com/delight0517/secom-career-desk/releases/latest)를 열고 Windows x64 설치 파일을 확인하세요.
+2. 설치 후 시작 메뉴에서 Secom Career Desk를 실행하세요. 공개판의 커리어 서재는 비어 있습니다.
+3. 지원할 공고와 일정을 직접 추가해 보세요. 외부 계정 연동은 별도 설정이 필요합니다.
+
+설치 파일이 Windows 보안 경고를 표시할 수 있습니다. 릴리스 설명과 파일 출처를 확인하세요. [문제 제보](https://github.com/delight0517/secom-career-desk/issues/new)에서 설치 오류를 알려줄 수 있습니다.
+
+
 A Windows career planning workspace for tracking applications, organizing career documents, and managing class and exam reminders.
 
 ## Install
