@@ -1,0 +1,18 @@
+name: Secom read-only contract
+on: [pull_request, push]
+concurrency:
+  group: secom-readonly-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test cloud/test/readonly-smoke.test.cjs
+      - run: node --check cloud/src/worker.mjs

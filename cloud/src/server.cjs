@@ -39,10 +39,10 @@ function createServer(store, { allowedOrigins = (process.env.SECOM_ALLOWED_ORIGI
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null')); } catch { reject(Object.assign(new Error('invalid JSON'), { status: 400 })); } });
     req.on('error', reject);
   });
-  const auth = (req, needed, pathToken) => {
+  const auth = (req, needed, pathToken, touch = true) => {
     const header = String(req.headers.authorization || '');
     const token = pathToken || (header.startsWith('Bearer ') ? header.slice(7).trim() : '');
-    const who = store.authenticate(token);
+    const who = store.authenticate(token, { touch });
     if (!who) return { error: 401 };
     // 주소에 담긴 열쇠는 기록에 남기 쉬워서, AI 전용(mcp) 열쇠만 받습니다.
     if (pathToken ? who.scope !== needed : who.scope !== 'all' && who.scope !== needed) return { error: 403 };
@@ -59,9 +59,15 @@ function createServer(store, { allowedOrigins = (process.env.SECOM_ALLOWED_ORIGI
       // ChatGPT 커넥터는 Authorization 헤더를 직접 넣을 수 없어, 켠 경우에만 /mcp/<열쇠> 를 받습니다.
       const pathToken = urlToken ? (url.pathname.match(/^\/mcp\/(sck_[\w-]+)$/) || [])[1] : undefined;
       const isMcp = url.pathname === '/mcp' || Boolean(pathToken);
-      const who = auth(req, isMcp ? 'mcp' : 'sync', pathToken);
+      const who = auth(req, isMcp || url.pathname === '/v1/readonly-smoke' ? 'mcp' : 'sync', pathToken, url.pathname !== '/v1/readonly-smoke');
       if (who.error) return send(res, who.error, { error: who.error === 401 ? 'unauthorized' : 'forbidden' }, who.error === 401 ? { 'www-authenticate': 'Bearer' } : {});
       if (limited(who.userId)) return send(res, 429, { error: 'rate limited' }, { 'retry-after': '60' });
+
+      if (url.pathname === '/v1/readonly-smoke') {
+        if (req.method !== 'GET') return send(res, 405, { error: 'method not allowed' }, { allow: 'GET' });
+        store.db.prepare('SELECT 1 FROM records WHERE user_id = ? LIMIT 1').get(who.userId);
+        return send(res, 200, { service: 'secom', schema: 1, ok: true });
+      }
 
       if (isMcp) {
         if (req.method !== 'POST') return send(res, 405, { error: 'use POST' }, { allow: 'POST' });

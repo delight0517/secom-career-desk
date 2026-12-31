@@ -70,11 +70,11 @@ function openStore(file = ':memory:') {
       db.prepare('INSERT INTO tokens (hash, user_id, label, scope, created_at) VALUES (?, ?, ?, ?, ?)').run(sha256(token), userId, String(label || 'token').slice(0, 80), scope, nowIso());
       return token;
     },
-    authenticate(token) {
+    authenticate(token, { touch = true } = {}) {
       if (typeof token !== 'string' || !token.startsWith('sck_') || token.length > 200) return null;
       const row = db.prepare('SELECT user_id, scope, revoked_at FROM tokens WHERE hash = ?').get(sha256(token));
       if (!row || row.revoked_at) return null;
-      db.prepare('UPDATE tokens SET last_used_at = ? WHERE hash = ?').run(nowIso(), sha256(token));
+      if (touch) db.prepare('UPDATE tokens SET last_used_at = ? WHERE hash = ?').run(nowIso(), sha256(token));
       return { userId: row.user_id, scope: row.scope };
     },
     revokeToken(token) {
