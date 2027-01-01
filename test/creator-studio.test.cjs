@@ -26,3 +26,11 @@ test('feedback is carried to review checklist', () => {
   assert.ok(p.checks.some(c=>c.includes('소리가 너무 작다')));
   assert.ok(p.rules[0].includes('소리'));
 });
+test('food and life formats adapt title and scenes', () => {
+  const food=core.plan({mode:'food',place:'Busan'},[]);
+  const life=core.plan({mode:'life',place:'Busan',topic:'독서'},[]);
+  assert.match(food.title,/Eat/);
+  assert.match(life.title,/Day/);
+  assert.deepEqual(core.audit(food),[]);
+  assert.deepEqual(core.audit(life),[]);
+});
