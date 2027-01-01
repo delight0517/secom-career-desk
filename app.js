@@ -1,6 +1,6 @@
 // 세콤 알바 웹. 모든 기록은 이 기기의 localStorage에만 둡니다.
 (() => {
-  const { DAYS, SLOTS, overlap, parse } = window.SecomShift;
+  const { DAYS, SLOTS, overlap, parse, busyFrom } = window.SecomShift;
   const { match } = window.SecomMatch;
   const KEY = 'secom-alba-web-v1';
   const STATUSES = ['관심', '지원 준비', '지원 완료', '면접', '합격', '불합격', '포기'];
@@ -137,7 +137,14 @@
     time() {
       view.innerHTML = `<h1>일 못 하는 시간</h1><p class="sub">수업·약속이 있는 칸을 눌러요. 새벽 0~6시, 오전 6~12시, 오후 12~18시, 저녁 18~24시.</p>
         <div class="card week"><span></span>${DAYS.map(d => `<span>${d}</span>`).join('')}
-        ${SLOTS.map(([n], s) => `<span>${n}</span>` + DAYS.map((d, i) => `<button data-busy="${i}-${s}" aria-label="${d} ${n}" aria-pressed="${data.busy.includes(`${i}-${s}`)}">${data.busy.includes(`${i}-${s}`) ? '✕' : ''}</button>`).join('')).join('')}</div>`;
+        ${SLOTS.map(([n], s) => `<span>${n}</span>` + DAYS.map((d, i) => `<button data-busy="${i}-${s}" aria-label="${d} ${n}" aria-pressed="${data.busy.includes(`${i}-${s}`)}">${data.busy.includes(`${i}-${s}`) ? '✕' : ''}</button>`).join('')).join('')}</div>
+        <div class="card"><label for="table">시간표 글로 한 번에 넣기</label><textarea id="table" rows="4" placeholder="한 줄에 하나씩&#10;월,수 09:00~10:30&#10;금 13:00~16:00"></textarea><button id="fill">내 시간에 더하기</button><p class="sub" id="fillMsg">칸은 6시간 단위라, 조금만 겹쳐도 그 칸 전체가 막혀요.</p></div>`;
+      $('#fill', view).onclick = () => {
+        const r = busyFrom($('#table', view).value);
+        if (!r.read) { $('#fillMsg', view).textContent = '읽지 못했어요. "월 09:00~10:30"처럼 적어 주세요.'; return; }
+        data.busy = [...new Set([...data.busy, ...r.busy])]; save(); go('time');
+        $('#fillMsg', view).textContent = `${r.read}줄을 넣었어요.` + (r.skipped.length ? ` 못 읽은 줄: ${r.skipped.join(' / ')}` : '');
+      };
       view.querySelectorAll('[data-busy]').forEach(b => b.onclick = () => {
         const k = b.dataset.busy, on = !data.busy.includes(k);
         data.busy = on ? [...data.busy, k] : data.busy.filter(x => x !== k);
