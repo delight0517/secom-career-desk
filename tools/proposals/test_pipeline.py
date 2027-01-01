@@ -2,6 +2,8 @@ import csv, tempfile, unittest
 from pathlib import Path
 import pipeline as p
 
+p.mail_status = lambda domain: "none" if domain == "nomail.kr" else "ok"
+
 
 class T(unittest.TestCase):
     def test_classify(self):
@@ -43,6 +45,29 @@ class T(unittest.TestCase):
             p.write_csv(d / "q.csv", [{"업체": "a", "메일 본문": "https://own.example 만 있음"}], ["업체", "메일 본문"])
             with self.assertRaises(SystemExit):
                 p.main(["lint", str(d / "q.csv")])
+
+    def test_bounce_mx_and_batches(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            ok = {"category": "gallery", "invite_status": "ok", "invite_quote": "협업 문의", "hook": "한 줄"}
+            rows = [{**ok, "name": f"곳{i}", "contact": f"a@s{i}.kr"} for i in range(12)]
+            rows += [{**ok, "name": "반송", "contact": "Dead@gone.kr"}, {**ok, "name": "서버없음", "contact": "a@nomail.kr"}]
+            p.write_csv(d / "c.csv", rows, p.OUT_FIELDS)
+            p.write_csv(d / "l.csv", [], ["업체"])
+            p.main(["bounce", str(d / "b.csv"), "dead@gone.kr", "--reason", "550"])
+            p.main(["bounce", str(d / "b.csv"), "DEAD@gone.kr"])
+            self.assertEqual(len(p.read_csv(d / "b.csv")), 1)
+            p.link_status = lambda url: "ok"
+            p.main(["build", str(d / "c.csv"), "--ledger", str(d / "l.csv"), "--block", str(d / "b.csv"),
+                    "--sender", "s", "-o", str(d / "o")])
+            self.assertEqual(len(p.read_csv(d / "o/drafts.csv")), 12)
+            self.assertEqual(sorted(x.name for x in (d / "o").glob("review*.md")), ["review-01.md", "review-02.md"])
+            self.assertEqual((d / "o/review-01.md").read_text(encoding="utf-8").count("\n## "), 10)
+            self.assertEqual({r["name"] for r in p.read_csv(d / "o/skipped.csv")}, {"반송", "서버없음"})
+            p.write_csv(d / "q.csv", [{"업체": "반송", "업무 이메일": "dead@gone.kr", "메일 본문": p.json.loads((p.HERE / "templates.json").read_text(encoding="utf-8"))["gallery"]["demo"]}],
+                        ["업체", "업무 이메일", "메일 본문"])
+            with self.assertRaises(SystemExit):
+                p.main(["lint", str(d / "q.csv"), "--block", str(d / "b.csv")])
 
 
 if __name__ == "__main__":
