@@ -22,6 +22,17 @@ const DATE = { type: 'string', pattern: '^(\\d{4}-\\d{2}-\\d{2})?$', description
 
 const TOOLS = [
   {
+    name: 'create_youtube_storyboard',
+    title: '유튜브 창작자 콘티 만들기',
+    description: '주제, 지역, 결과물과 피드백으로 한영 대본과 촬영표 초안을 만듭니다. 실제 장소와 가격은 확인해야 합니다.',
+    inputSchema: { type: 'object', properties: {
+      topic: str('영상 주제'), place: str('지역'), payoff: str('마지막 결과물'),
+      mode: str('콘티 유형', { enum: ['game', 'food', 'life'] }),
+      feedback: str('이번 기획에 반영할 피드백, 최대 1000자')
+    }, required: ['topic', 'place'], additionalProperties: false },
+    annotations: { readOnlyHint: true }
+  },
+  {
     name: 'secom_status',
     title: '세콤 상태',
     description: '세콤 앱이 켜져 있는지, 지원 기록·작업·자료 개수와 상태별 요약을 돌려줍니다. 처음에 한 번 불러 연결을 확인하세요.',
