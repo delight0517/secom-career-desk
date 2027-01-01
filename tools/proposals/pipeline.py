@@ -3,9 +3,10 @@
 
   verify  후보의 공식 페이지에서 '협업 제안을 받는다'는 문구를 확인
   build   중복·무관 업체를 빼고 초안 묶음 생성. 체험 링크가 없으면 초안을 만들지 않음
-  lint    대기 중인 메일 본문에 체험 링크가 있는지 검사
+  lint    대기 중인 메일의 체험 링크·받는 주소 검사
+  bounce  반송·거부된 주소를 발송 금지 목록에 기록
 """
-import argparse, csv, html, json, re, sys, time, urllib.error, urllib.request, urllib.robotparser
+import argparse, csv, html, json, re, sys, time, urllib.error, urllib.parse, urllib.request, urllib.robotparser
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -137,13 +138,78 @@ def link_status(url):
         return "unchecked"
 
 
+def blocked_emails(block, ledgers):
+    """발송 금지 주소: 금지 목록 + 장부에서 상태가 bounced인 줄"""
+    out = {}
+    for r in read_csv(block):
+        out[r.get("email", "").lower()] = r.get("reason") or "발송 금지"
+    for path in ledgers or []:
+        for r in read_csv(path):
+            if (r.get("상태") or r.get("status", "")).lower() == "bounced":
+                for m in EMAIL.findall(r.get("업무 이메일") or r.get("contact", "")):
+                    out[m.lower()] = "반송 이력"
+    out.pop("", None)
+    return out
+
+
+def bounce(args):
+    """실수 기록: 다음 실행부터 이 주소는 초안도 대기열도 통과하지 못한다."""
+    m = EMAIL.fullmatch(args.email.strip())
+    if not m:
+        sys.exit("이메일 주소가 아닙니다")
+    rows = read_csv(args.block)
+    if m.group(0).lower() not in {r.get("email", "").lower() for r in rows}:
+        rows.append({"email": m.group(0).lower(), "reason": args.reason, "date": time.strftime("%Y-%m-%d")})
+        write_csv(args.block, rows, ["email", "reason", "date"])
+    print(json.dumps({"blocked": len(rows)}))
+
+
+def mail_status(domain):
+    """ok: MX 있음 / none: 메일 서버 없음 / unchecked: 조회 실패 (DNS over HTTPS)"""
+    try:
+        q = urllib.parse.urlencode({"name": domain.encode("idna").decode(), "type": "MX"})
+        req = urllib.request.Request("https://cloudflare-dns.com/dns-query?" + q,
+                                     headers={"User-Agent": UA, "accept": "application/dns-json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = json.load(r)
+    except Exception:
+        return "unchecked"
+    if data.get("Status") not in (0, 3):
+        return "unchecked"
+    # "0 ." 은 메일을 받지 않는다는 표시
+    hosts = [a["data"].split()[-1] for a in data.get("Answer", []) if a.get("type") == 15]
+    return "ok" if any(h != "." for h in hosts) else "none"
+
+
+def address_problem(contact, blocked, checked):
+    """받는 주소에 문제가 있으면 그 이유, 없으면 빈 문자열. 양식 접수(주소 없음)는 통과."""
+    for m in EMAIL.findall(contact or ""):
+        m = m.lower()
+        if m in blocked:
+            return "발송 금지 주소: " + blocked[m]
+        domain = m.split("@")[1]
+        if domain not in checked:
+            checked[domain] = mail_status(domain)
+        if checked[domain] == "none":
+            return "받는 도메인에 메일 서버 없음"
+        if checked[domain] == "unchecked":
+            return "메일 서버 확인 못 함"
+    return ""
+
+
 def lint(args):
     """메일 본문에 등록된 체험 링크가 없는 줄을 찾는다. 업체 홈페이지 주소는 치지 않는다."""
     demos = [t["demo"] for t in json.loads(Path(args.templates).read_text(encoding="utf-8")).values() if t.get("demo")]
-    bad = [r.get("업체") or r.get("name") for r in read_csv(args.queue)
+    rows = [r for r in read_csv(args.queue) if (r.get("상태") or r.get("status", "")).lower() not in ("hold", "sent")]
+    bad = [r.get("업체") or r.get("name") for r in rows
            if not any(d in (r.get("메일 본문") or r.get("body") or "") for d in demos)]
-    print(json.dumps({"no_demo_link": bad}, ensure_ascii=False))
-    if bad:
+    blocked, checked, address = blocked_emails(args.block, args.ledger), {}, {}
+    for r in rows:
+        why = address_problem(r.get("업무 이메일") or r.get("contact"), blocked, checked)
+        if why:
+            address[r.get("업체") or r.get("name")] = why
+    print(json.dumps({"no_demo_link": bad, "bad_address": address}, ensure_ascii=False))
+    if bad or address:
         sys.exit(1)
 
 
@@ -156,6 +222,7 @@ def build(args):
                          r.get("공식 출처") or r.get("official_url"))
     hooks = {r.get("name"): r.get("hook") for r in read_csv(args.hooks)}
     ready, need_hook, skipped, checked = [], [], [], {}
+    blocked, domains = blocked_emails(args.block, args.ledger), {}
     for r in read_csv(args.candidates):
         k = keys(r.get("name"), r.get("contact"), r.get("official_url"))
         reason = ""
@@ -163,6 +230,8 @@ def build(args):
             reason = "협업 제안 창구 근거 없음"
         elif r.get("fit", "").lower() == "no":
             reason = "창구가 받는 제안 대상이 다름"
+        elif any(m.lower() in blocked for m in EMAIL.findall(r.get("contact", ""))):
+            reason = address_problem(r.get("contact"), blocked, domains)
         elif k & seen:
             reason = "이미 연락했거나 중복"
         elif r.get("category") not in templates:
@@ -175,6 +244,7 @@ def build(args):
                 checked[demo] = link_status(demo)
             if checked[demo] == "broken":
                 reason = "체험 링크가 열리지 않음"
+        reason = reason or address_problem(r.get("contact"), blocked, domains)
         if reason:
             skipped.append({**r, "reason": reason})
             continue
@@ -193,12 +263,17 @@ def build(args):
     write_csv(out / "drafts.csv", ready, OUT_FIELDS + ["subject", "body", "demo_url", "demo_check"])
     write_csv(out / "hooks_needed.csv", need_hook, ["name", "category", "official_url", "invite_quote", "hook"])
     write_csv(out / "skipped.csv", skipped, OUT_FIELDS + ["reason"])
-    md = [f"# 검토할 초안 {len(ready)}건 (보낸 것 없음)\n"]
-    for i, r in enumerate(ready, 1):
-        md.append(f"## {i}. {r['name']}\n- 근거: {r['invite_quote']}\n- 출처: {r['official_url']} ({r['checked_on']})\n"
+    for old in out.glob("review*.md"):
+        old.unlink()
+    size = max(1, min(args.batch, 10))
+    chunks = [ready[i:i + size] for i in range(0, len(ready), size)]
+    for n, chunk in enumerate(chunks, 1):
+        md = [f"# 검토 묶음 {n}/{len(chunks)}: 초안 {len(chunk)}건 (보낸 것 없음)\n"]
+        for i, r in enumerate(chunk, 1):
+            md.append(f"## {i}. {r['name']}\n- 근거: {r['invite_quote']}\n- 출처: {r['official_url']} ({r['checked_on']})\n"
                   f"- 접수: {r['contact'] or '사이트 양식'}\n- 체험 링크: {r['demo_url']} ({'열림 확인' if r['demo_check'] == 'ok' else '열림 미확인'})\n- 제목: {r['subject']}\n\n{r['body']}\n")
-    (out / "review.md").write_text("\n".join(md), encoding="utf-8")
-    print(json.dumps({"drafts": len(ready), "need_hook": len(need_hook), "skipped": len(skipped)}, ensure_ascii=False))
+        (out / f"review-{n:02d}.md").write_text("\n".join(md), encoding="utf-8")
+    print(json.dumps({"batches": len(chunks), "drafts": len(ready), "need_hook": len(need_hook), "skipped": len(skipped)}, ensure_ascii=False))
 
 
 def main(argv=None):
@@ -216,11 +291,20 @@ def main(argv=None):
     b.add_argument("--templates", default=str(HERE / "templates.json"))
     b.add_argument("--sender", required=True)
     b.add_argument("-o", "--out", default="batch")
+    b.add_argument("--block", help="발송 금지 목록 CSV (bounce 명령이 만듦)")
+    b.add_argument("--batch", type=int, default=10, help="묶음당 초안 수 (최대 10)")
     b.set_defaults(fn=build)
     n = s.add_parser("lint")
     n.add_argument("queue", help="'발송 큐' 탭을 CSV로 받은 파일")
     n.add_argument("--templates", default=str(HERE / "templates.json"))
+    n.add_argument("--block", help="발송 금지 목록 CSV")
+    n.add_argument("--ledger", action="append", default=[])
     n.set_defaults(fn=lint)
+    x = s.add_parser("bounce")
+    x.add_argument("block")
+    x.add_argument("email")
+    x.add_argument("--reason", default="반송")
+    x.set_defaults(fn=bounce)
     a = p.parse_args(argv)
     if a.cmd == "build" and not a.ledger:
         sys.exit("--ledger가 필요합니다 (중복 발송 방지)")
