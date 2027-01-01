@@ -1,0 +1,14 @@
+# 협업 제안 묶음 (토큰 절약)
+
+아무것도 보내지 않습니다. 업체당 LLM 조사는 하지 않습니다.
+
+1. `candidates.csv` 작성: `name,category,official_url` (category: gallery, workshop, bookstore, stay)
+   창구가 다른 대상(예: 입점할 공간, 수업 맡길 기관)만 받는 곳은 `fit` 칸에 `no`.
+2. `python pipeline.py verify candidates.csv -o verified.csv`
+   공식 페이지에 협업 제안을 받는다는 문구가 있는 곳만 `ok`. 거절 문구·무단수집 거부는 `refused`.
+3. `python pipeline.py build verified.csv --ledger ledger.csv --sender "보내는 이" -o batch`
+   `ledger.csv`는 연락 장부 시트의 '연락 장부' 탭을 CSV로 받은 것.
+4. `batch/hooks_needed.csv`의 hook 칸(업체당 한 줄)만 모델이나 사람이 채우고 `--hooks`로 다시 build. 50곳씩 한 번에.
+5. `batch/review.md`를 사람이 검토합니다. 보내기는 이 도구에 없습니다.
+
+규칙: 제안을 공개로 받지 않는 곳에는 보내지 않습니다. 후보·장부·초안 파일은 개인정보이므로 저장소에 올리지 않습니다.
