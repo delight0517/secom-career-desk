@@ -14,6 +14,7 @@
 링크 규칙: `templates.json`의 `demo`(직접 써 볼 수 있는 주소)가 없는 업종은 초안을 만들지 않습니다. 링크가 404·5xx면 건너뛰고, 접속 확인을 못 하면 '열림 미확인'으로 표시합니다.
 보내기 전에 `python pipeline.py lint queue.csv`가 통과해야 합니다.
 
+언어 규칙: 후보의 `lang` 칸(비우면 ko)이 ko가 아니면, 틀에 `links.<lang>`(그 언어로 열리는 것을 확인한 체험 주소)와 `subject_<lang>`·`body_<lang>`이 있어야 초안을 만듭니다. 없으면 `batch/fix_first.md`에 고칠 것으로 적힙니다. 다음 묶음 전에 먼저 고칩니다.
 반송 규칙: 반송·수신 거부가 오면 `python pipeline.py bounce block.csv 주소 --reason 이유`로 기록하고, build와 lint에 `--block block.csv`를 줍니다.
 받는 도메인의 메일 서버(MX)가 없거나 확인이 안 되면 초안을 만들지 않습니다. 메일 서버가 있어도 주소 자체가 없으면 반송될 수 있습니다.
 

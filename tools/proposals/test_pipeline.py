@@ -69,6 +69,25 @@ class T(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 p.main(["lint", str(d / "q.csv"), "--block", str(d / "b.csv")])
 
+    def test_language_must_match(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            tpl = {"g": {"subject": "제목", "body": "{link}", "demo": "https://x.dev/", "links": {"ja": "https://x.dev/?lang=ja"},
+                         "subject_ja": "件名", "body_ja": "{link}"}}
+            (d / "t.json").write_text(p.json.dumps(tpl), encoding="utf-8")
+            ok = {"category": "g", "invite_status": "ok", "invite_quote": "q", "hook": "h"}
+            p.write_csv(d / "c.csv", [{**ok, "name": "jp", "lang": "ja", "contact": "a@a.jp"},
+                                      {**ok, "name": "us", "lang": "en", "contact": "a@b.com"}], p.OUT_FIELDS + ["lang"])
+            p.write_csv(d / "l.csv", [], ["업체"])
+            p.link_status = lambda url: "ok"
+            p.main(["build", str(d / "c.csv"), "--templates", str(d / "t.json"), "--ledger", str(d / "l.csv"),
+                    "--sender", "s", "-o", str(d / "o")])
+            self.assertEqual([r["body"] for r in p.read_csv(d / "o/drafts.csv")], ["https://x.dev/?lang=ja"])
+            self.assertIn("en 언어", (d / "o/fix_first.md").read_text(encoding="utf-8"))
+            p.write_csv(d / "q.csv", [{"업체": "us", "언어": "en", "메일 본문": "https://x.dev/"}], ["업체", "언어", "메일 본문"])
+            with self.assertRaises(SystemExit):
+                p.main(["lint", str(d / "q.csv"), "--templates", str(d / "t.json")])
+
 
 if __name__ == "__main__":
     unittest.main()
