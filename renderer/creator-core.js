@@ -33,7 +33,7 @@
     const priority = normalizeRules((feedback || []).flatMap(f => f.keys || []));
     const active = normalizeRules(priority.concat(Object.keys(rules)));
     const reviewNotes = (feedback || []).map(f => String(f.text || '').slice(0, 300)).filter(Boolean);
-    return {
+    const result = {
       topic, place, payoff, reviewNotes, rules: active.map(k => rules[k]),
       title: 'Can I turn ' + place + ' into a game world? — ' + topic,
       thumbnail: '실제 장소와 완성 결과물을 나란히 배치. 결과물은 실제 완성 후 사용.',
@@ -47,6 +47,18 @@
       ],
       checks: [...reviewNotes.map(n => '이전 피드백 반영 확인 · ' + n), '결과물과 제목의 약속이 일치하는가', '실제 가격·장소·대사를 확인했는가', '와이드·현장 소리·반응을 확보했는가', '앱이 실제로 필요했는가', '촬영 동의와 개인정보를 확인했는가']
     };
+    if (input.mode === 'food' || input.mode === 'life') {
+      const food = input.mode === 'food';
+      result.title = food ? 'What Can I Eat in ' + place + ' on My Budget?' : 'A Day in ' + place + ' — ' + topic;
+      result.thumbnail = food ? '실제 식탁과 가격표를 함께 보여준다. 가격은 결제 후 확인한다.' : '주인공이 행동하는 공간과 오늘의 목표를 한눈에 보여준다.';
+      result.scenes[0].ko = food ? '오늘은 ' + place + '에서 [예산]원 안에 점심을 골라볼게요. 무엇을 먹게 될까요?' : '오늘은 ' + place + '에서 ' + topic + '을 해보려고 해요. 끝나고 ' + payoff + '를 보여드릴게요.';
+      result.scenes[0].en = food ? 'Today I am looking for lunch within my budget in ' + place + '.' : 'Today in ' + place + ', I am exploring ' + topic + '.';
+      result.scenes[2].ko = food ? '메뉴를 비교해 봤어요. 오늘 고른 건 [메뉴]이고 가격은 [실제 가격]원이에요. 이유는 [실제 이유]예요.' : '오늘 이곳에 온 이유는 [실제 이유]예요. 주변에는 [관찰한 특징]이 보여요.';
+      result.scenes[2].en = food ? 'I chose [dish] for [actual price] won because [reason].' : 'I came here because [reason]. I noticed [detail].';
+      result.scenes[3] = {time:'2:30–3:40',shot:'생활 공간 와이드, 행동과 현장 소리',ko:'지금은 [실제 행동]을 하고 있어요. 특히 [실제로 느낀 점]이 기억에 남아요.',en:'I am [action] now. What stays with me is [observation].'};
+      result.scenes[4] = {time:'3:40–5:00',shot:'오늘의 결과와 선택 과정 비교',ko:'오늘의 결과는 [실제 결과]예요. 처음 기대했던 점과 비교하면 [실제 차이]가 있었어요.',en:'Here is the result. Compared with what I expected, [actual difference].'};
+    }
+    return result;
   }
   function audit(p) {
     const issues = [];
