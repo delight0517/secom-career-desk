@@ -34,3 +34,12 @@ test('food and life formats adapt title and scenes', () => {
   assert.deepEqual(core.audit(food),[]);
   assert.deepEqual(core.audit(life),[]);
 });
+test('MCP lists and invokes storyboard tool', async () => {
+  const {createMcpDispatcher}=require('../secom-mcp-core.cjs');
+  const d=createMcpDispatcher({callTool:async (_name,args)=>core.plan(args,[])});
+  const rpc=(method,params)=>d.handle({jsonrpc:'2.0',id:1,method,params});
+  const list=await rpc('tools/list',{});
+  assert.ok(list.result.tools.some(t=>t.name==='create_youtube_storyboard'));
+  const result=await rpc('tools/call',{name:'create_youtube_storyboard',arguments:{topic:'골목',place:'부산'}});
+  assert.ok(result.result.structuredContent.scenes.length);
+});
