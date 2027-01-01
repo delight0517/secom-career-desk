@@ -58,6 +58,7 @@
       result.scenes[3] = {time:'2:30–3:40',shot:'생활 공간 와이드, 행동과 현장 소리',ko:'지금은 [실제 행동]을 하고 있어요. 특히 [실제로 느낀 점]이 기억에 남아요.',en:'I am [action] now. What stays with me is [observation].'};
       result.scenes[4] = {time:'3:40–5:00',shot:'오늘의 결과와 선택 과정 비교',ko:'오늘의 결과는 [실제 결과]예요. 처음 기대했던 점과 비교하면 [실제 차이]가 있었어요.',en:'Here is the result. Compared with what I expected, [actual difference].'};
     }
+    result.imageBrief = place + '에서 ' + topic + '을 다루는 16:9 썸네일. 왼쪽에 실제 장소와 인물, 오른쪽에 ' + payoff + '를 배치한다. 별도 6컷 보드에는 전경, 이동, 식사, 작업, 세부, 결과를 보여준다. 실제 인물 얼굴은 제공한 참조 사진이 있을 때만 반영한다.';
     return result;
   }
   function audit(p) {
