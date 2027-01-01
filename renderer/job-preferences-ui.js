@@ -59,7 +59,7 @@
   <details open><summary>3. 기간별 검색</summary>
     <label>검색 기준일<input id="jpDate" type="date"></label>
     <label>검색 지역 직접 지정 (선택)<input id="jpArea" placeholder="비우면 해당 날짜 거주지 사용"></label>
-    <div id="jpSearch"></div><p id="jpCalendar"></p>
+    <div id="jpSearch"></div><p id="jpCalendar"></p><div id="jpResults"></div>
   </details>
   <details><summary>4. 공고 저장 및 피드백</summary>
     <form id="jpCandidate" class="jpGrid">
@@ -90,7 +90,10 @@
     $('#jpResidences').innerHTML = state.residences.map(r => `<div class="jpCard">${esc(r.label)} · ${esc(r.area)} · ${esc(r.start)} ~ ${esc(r.end)}
       <button type="button" data-edit="${esc(r.id)}">수정</button><button type="button" data-remove="${esc(r.id)}">삭제</button></div>`).join('') || '<p>거주 기간을 등록해 주세요.</p>';
   }
+  let searchGeneration = 0;
   function renderSearch() {
+    searchGeneration++;
+    $('#jpResults').replaceChildren();
     const date = $('#jpDate').value;
     const active = core.activeResidences(state.residences, date);
     const area = $('#jpArea').value.trim() || active[0]?.area || '';
@@ -104,6 +107,40 @@
     link.href = core.searchUrl(area, state.preferences.skills);
     link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = '네이버에서 알바 검색';
     target.append(link);
+    const button = document.createElement('button');
+    button.type = 'button'; button.textContent = '세콤으로 실제 공고 찾기';
+    button.onclick = async () => {
+      if (!window.secomRunCareerJobSearch) {status('세콤 검색 연결을 사용할 수 없습니다.'); return;}
+      const generation = ++searchGeneration;
+      button.disabled = true; status('공고 검색 중…');
+      const p = state.preferences;
+      try {
+        const result = await window.secomRunCareerJobSearch({searchMode:'part-time',
+          request: JSON.stringify({area, date, skills:p.skills, mode:p.mode, minHourlyPay:p.minPay,
+            maxOneWayMinutes:p.maxMinutes, availability:p.days, notes:p.notes})});
+        if (generation !== searchGeneration) return;
+        status(result.text || '검색 결과를 확인하세요.');
+        const out = $('#jpResults'); out.replaceChildren();
+        for (const job of result.jobs || []) {
+          const url = validUrl(job.url); if (!url || !job.role) continue;
+          const card = document.createElement('div'); card.className='jpCard';
+          const description = document.createElement('p');
+          description.textContent = [job.company,job.role,job.location,job.schedule,job.fit].filter(Boolean).join(' · ');
+          const a = document.createElement('a'); a.href=url; a.target='_blank'; a.rel='noopener noreferrer'; a.textContent='공고 확인';
+          const add = document.createElement('button'); add.type='button'; add.textContent='내 공고에 저장';
+          add.onclick = () => {
+            if (state.candidates.some(c=>c.url===url)) {status('이미 저장한 공고입니다.'); return;}
+            state.candidates.push({id:id(), title:[job.company,job.role].filter(Boolean).join(' · '),
+              url, tags:p.skills, minutes:'', pay:'', mode:'미확인', start:'',end:'', area});
+            save(); renderCandidates(); status(storageError || '공고를 저장했습니다. 이동시간과 시급은 확인 후 입력하세요.');
+            add.disabled=true;
+          };
+          card.append(description,a,add); out.append(card);
+        }
+      } catch { if (generation === searchGeneration) status('검색 연결에 실패했습니다. 네이버 검색을 이용할 수 있습니다.'); }
+      finally {button.disabled=false;}
+    };
+    target.append(button);
   }
   async function refreshCalendar() {
     const n = ++calendarRequest, date = $('#jpDate').value;
