@@ -62,7 +62,7 @@
     <div id="jpSearch"></div><p id="jpCalendar"></p><div id="jpResults"></div>
   </details>
   <details><summary>4. 공고 저장 및 피드백</summary>
-    <form id="jpCandidate" class="jpGrid">
+    <form id="jpCandidate" class="jpGrid"><input type="hidden" name="id">
       <label>공고 제목<input name="title" required></label>
       <label>공고 주소<input name="url" type="url" required placeholder="https://"></label>
       <label>기술·태그<input name="tags"></label>
@@ -129,9 +129,9 @@
           const a = document.createElement('a'); a.href=url; a.target='_blank'; a.rel='noopener noreferrer'; a.textContent='공고 확인';
           const add = document.createElement('button'); add.type='button'; add.textContent='내 공고에 저장';
           add.onclick = () => {
-            if (state.candidates.some(c=>c.url===url)) {status('이미 저장한 공고입니다.'); return;}
+            if (state.candidates.some(c=>c.url===url && c.id!==f.get('id'))) {status('이미 저장한 공고입니다.'); return;}
             state.candidates.push({id:id(), title:[job.company,job.role].filter(Boolean).join(' · '),
-              url, tags:p.skills, minutes:'', pay:'', mode:'미확인', start:'',end:'', area});
+              url, tags:'', minutes:'', pay:'', mode:'미확인', start:'',end:'', area});
             save(); renderCandidates(); status(storageError || '공고를 저장했습니다. 이동시간과 시급은 확인 후 입력하세요.');
             add.disabled=true;
           };
@@ -148,11 +148,13 @@
       calendar = []; $('#jpCalendar').textContent = '수업 캘린더 연결을 확인하세요.'; return;
     }
     try {
-      const r = await window.secomDesktop.getClassCalendar({fromDate:date,toDate:date});
+      const dates = [date, ...state.candidates.flatMap(c=>[String(c.start || '').slice(0,10),String(c.end || '').slice(0,10)])].filter(core.dateOK).sort();
+      const span = (Date.parse(dates.at(-1))-Date.parse(dates[0]))/86400000;
+      const r = await window.secomDesktop.getClassCalendar({fromDate:span <= 366 ? dates[0] : date,toDate:span <= 366 ? dates.at(-1) : date});
       if (n !== calendarRequest) return;
       if (!r?.ok) throw Error('캘린더 읽기 실패');
       calendar = r.occurrences || [];
-      $('#jpCalendar').textContent = calendar.length ? '이날 수업 · '+calendar.map(o => o.title+' '+o.time).join(' / ') : '이날 등록된 수업이 없습니다.';
+      $('#jpCalendar').textContent = calendar.some(o=>o.date===date) ? '이날 수업 · '+calendar.filter(o=>o.date===date).map(o => o.title+' '+o.time).join(' / ') : '이날 등록된 수업이 없습니다.';
     } catch {
       if (n !== calendarRequest) return;
       calendar = []; $('#jpCalendar').textContent = '수업 일정을 확인하지 못했습니다.';
@@ -171,7 +173,7 @@
       ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">공고 열기</a>` : ''}
       ${['좋아요','별로','제외','초기화'].map(v=>`<button type="button" data-vote="${esc(c.id)}" data-rating="${v}" aria-pressed="${vote===v}">${v}</button>`).join('')}
       <input aria-label="피드백 메모" data-note="${esc(c.id)}" placeholder="예: 이동이 멀어서 싫어요" value="${esc(state.feedback[c.id]?.note || '')}">
-      <button type="button" data-delete="${esc(c.id)}">공고 삭제</button></div>`;
+      <button type="button" data-edit-candidate="${esc(c.id)}">공고 수정</button><button type="button" data-delete="${esc(c.id)}">공고 삭제</button></div>`;
     }).join('') || '<p>찾은 공고를 저장하면 선호와 피드백으로 정렬합니다.</p>';
   }
   prefsForm.onsubmit = e => {
@@ -198,9 +200,9 @@
   $('#jpCandidate').onsubmit = e => {
     e.preventDefault(); const f = new FormData(e.target);
     const url = validUrl(f.get('url')); if (!url) {status('http 또는 https 공고 주소를 입력하세요.'); return;}
-    if (state.candidates.some(c=>c.url===url)) {status('이미 저장한 공고입니다.'); return;}
-    const c = Object.fromEntries(f.entries()); c.id=id(); c.url=url; c.title=core.clean(c.title);
-    state.candidates.push(c); save(); e.target.reset(); renderCandidates(); status(storageError || '공고를 저장했습니다.');
+    if (state.candidates.some(c=>c.url===url && c.id!==f.get('id'))) {status('이미 저장한 공고입니다.'); return;}
+    const c = Object.fromEntries(f.entries()); c.id=c.id || id(); c.url=url; c.title=core.clean(c.title);
+    const prior=state.candidates.find(x=>x.id===c.id); if (prior) Object.assign(prior,c); else state.candidates.push(c); save(); e.target.reset(); renderCandidates(); void refreshCalendar(); status(storageError || '공고를 저장했습니다.');
   };
   section.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -211,6 +213,10 @@
       if (r) Object.entries(r).forEach(([k,v])=>{if(resForm.elements[k]) resForm.elements[k].value=v;});
     }
     if (d.remove && confirm('이 거주 기간을 삭제할까요?')) {state.residences=state.residences.filter(x=>x.id!==d.remove);save();renderResidences();renderSearch();}
+    if (d.editCandidate) {
+      const c=state.candidates.find(x=>x.id===d.editCandidate), form=$('#jpCandidate');
+      if (c) {form.reset(); Object.entries(c).forEach(([k,v])=>{if(form.elements[k]) form.elements[k].value=v;}); form.scrollIntoView({block:'nearest'});}
+    }
     if (d.vote) {state.feedback[d.vote]={...state.feedback[d.vote],rating:d.rating==='초기화'?'':d.rating};save();renderCandidates();status(storageError || '피드백을 반영했습니다.');}
     if (d.delete && confirm('저장한 공고를 삭제할까요?')) {state.candidates=state.candidates.filter(c=>c.id!==d.delete);delete state.feedback[d.delete];save();renderCandidates();}
   });
