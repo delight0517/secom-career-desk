@@ -150,10 +150,10 @@
     catch (err) {status(err.message); return;}
     state.residences = [...state.residences.filter(x=>x.id!==r.id),r]; save(); renderResidences(); renderSearch(); reset();
     status(storageError || '거주 기간을 저장했습니다.');
-    if (f.get('remind') && !f.get('id')) {
+    if (f.get('remind')) {
       if (!window.secomDesktop?.saveClassSchedule || !f.get('remindTime')) {status('거주지는 저장했지만 알림을 등록하지 못했습니다.'); return;}
       try {
-        const result = await window.secomDesktop.saveClassSchedule({title:r.label+' 거주 시작',location:r.area,startDate:r.start,startTime:f.get('remindTime'),durationMinutes:15,recurrence:'once',endDate:'',weekdays:[]});
+        const result = await window.secomDesktop.saveClassSchedule({id:'job-'+r.id,title:r.label+' 거주 시작',location:r.area,startDate:r.start,startTime:f.get('remindTime'),durationMinutes:15,recurrence:'once',endDate:'',weekdays:[]});
         status(result?.ok ? '거주 기간과 시작일 알림을 저장했습니다.' : '거주지는 저장했습니다. 알림 등록 실패.');
       } catch {status('거주지는 저장했습니다. 알림 등록 실패.');}
     }
