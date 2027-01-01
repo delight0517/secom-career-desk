@@ -20,3 +20,15 @@ test('calendar intervals use exclusive endpoints', () => {
   assert.equal(c.overlaps('2027-01-01T11:00:00Z','2027-01-01T12:00:00Z',o).length,0);
   assert.equal(c.overlaps('2027-01-01T10:30:00Z','2027-01-01T12:00:00Z',o).length,1);
 });
+test('temporary home takes precedence within its dates', () => {
+  const list = [
+    {priority:'primary',start:'2027-01-01',end:'2027-12-31',area:'조치원'},
+    {priority:'second',start:'2027-02-01',end:'2027-02-14',area:'대전'}
+  ];
+  assert.equal(c.activeResidences(list,'2027-02-10')[0].area,'대전');
+  assert.equal(c.activeResidences(list,'2027-02-15')[0].area,'조치원');
+});
+test('calendar service duration is supported', () => {
+  assert.equal(c.overlaps('2027-01-01T10:30:00Z','2027-01-01T11:30:00Z',
+    [{startAt:'2027-01-01T10:00:00Z',durationMinutes:60}]).length,1);
+});
