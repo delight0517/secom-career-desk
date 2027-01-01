@@ -2,9 +2,10 @@
 """맞춤 협업 제안 묶음 만들기. 아무것도 보내지 않는다. LLM 호출 없음.
 
   verify  후보의 공식 페이지에서 '협업 제안을 받는다'는 문구를 확인
-  build   중복·무관 업체를 빼고 초안 묶음 생성
+  build   중복·무관 업체를 빼고 초안 묶음 생성. 체험 링크가 없으면 초안을 만들지 않음
+  lint    대기 중인 메일 본문에 체험 링크가 있는지 검사
 """
-import argparse, csv, html, json, re, sys, time, urllib.request, urllib.robotparser
+import argparse, csv, html, json, re, sys, time, urllib.error, urllib.request, urllib.robotparser
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -125,6 +126,27 @@ def keys(name, contact, url):
     return k
 
 
+def link_status(url):
+    """ok: 열림 / broken: 사이트가 오류 응답 / unchecked: 여기서 접속 못 함"""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=15):
+            return "ok"
+    except urllib.error.HTTPError as e:
+        return "broken" if e.code in (404, 410) or e.code >= 500 else "unchecked"
+    except Exception:
+        return "unchecked"
+
+
+def lint(args):
+    """메일 본문에 등록된 체험 링크가 없는 줄을 찾는다. 업체 홈페이지 주소는 치지 않는다."""
+    demos = [t["demo"] for t in json.loads(Path(args.templates).read_text(encoding="utf-8")).values() if t.get("demo")]
+    bad = [r.get("업체") or r.get("name") for r in read_csv(args.queue)
+           if not any(d in (r.get("메일 본문") or r.get("body") or "") for d in demos)]
+    print(json.dumps({"no_demo_link": bad}, ensure_ascii=False))
+    if bad:
+        sys.exit(1)
+
+
 def build(args):
     templates = json.loads(Path(args.templates).read_text(encoding="utf-8"))
     seen = set()
@@ -133,7 +155,7 @@ def build(args):
             seen |= keys(r.get("업체") or r.get("name"), r.get("업무 이메일") or r.get("contact"),
                          r.get("공식 출처") or r.get("official_url"))
     hooks = {r.get("name"): r.get("hook") for r in read_csv(args.hooks)}
-    ready, need_hook, skipped = [], [], []
+    ready, need_hook, skipped, checked = [], [], [], {}
     for r in read_csv(args.candidates):
         k = keys(r.get("name"), r.get("contact"), r.get("official_url"))
         reason = ""
@@ -145,6 +167,14 @@ def build(args):
             reason = "이미 연락했거나 중복"
         elif r.get("category") not in templates:
             reason = "맞는 제안이 없는 업종"
+        elif not templates[r["category"]].get("demo"):
+            reason = "체험 링크 없음"
+        else:
+            demo = templates[r["category"]]["demo"]
+            if demo not in checked:
+                checked[demo] = link_status(demo)
+            if checked[demo] == "broken":
+                reason = "체험 링크가 열리지 않음"
         if reason:
             skipped.append({**r, "reason": reason})
             continue
@@ -155,15 +185,18 @@ def build(args):
     out.mkdir(parents=True, exist_ok=True)
     for r in ready:
         t = templates[r["category"]]
-        fill = {"name": r["name"], "hook": r["hook"].rstrip(), "sender": args.sender, "url": r["official_url"]}
+        fill = {"name": r["name"], "hook": r["hook"].rstrip(), "sender": args.sender, "url": r["official_url"], "link": t["demo"]}
         r["subject"], r["body"] = t["subject"].format(**fill), t["body"].format(**fill)
-    write_csv(out / "drafts.csv", ready, OUT_FIELDS + ["subject", "body"])
+        r["demo_url"], r["demo_check"] = t["demo"], checked[t["demo"]]
+        if t["demo"] not in r["body"]:
+            sys.exit(f"초안에 체험 링크가 없습니다: {r['category']} 틀의 본문에 {{link}}가 필요합니다")
+    write_csv(out / "drafts.csv", ready, OUT_FIELDS + ["subject", "body", "demo_url", "demo_check"])
     write_csv(out / "hooks_needed.csv", need_hook, ["name", "category", "official_url", "invite_quote", "hook"])
     write_csv(out / "skipped.csv", skipped, OUT_FIELDS + ["reason"])
     md = [f"# 검토할 초안 {len(ready)}건 (보낸 것 없음)\n"]
     for i, r in enumerate(ready, 1):
         md.append(f"## {i}. {r['name']}\n- 근거: {r['invite_quote']}\n- 출처: {r['official_url']} ({r['checked_on']})\n"
-                  f"- 접수: {r['contact'] or '사이트 양식'}\n- 제목: {r['subject']}\n\n{r['body']}\n")
+                  f"- 접수: {r['contact'] or '사이트 양식'}\n- 체험 링크: {r['demo_url']} ({'열림 확인' if r['demo_check'] == 'ok' else '열림 미확인'})\n- 제목: {r['subject']}\n\n{r['body']}\n")
     (out / "review.md").write_text("\n".join(md), encoding="utf-8")
     print(json.dumps({"drafts": len(ready), "need_hook": len(need_hook), "skipped": len(skipped)}, ensure_ascii=False))
 
@@ -184,6 +217,10 @@ def main(argv=None):
     b.add_argument("--sender", required=True)
     b.add_argument("-o", "--out", default="batch")
     b.set_defaults(fn=build)
+    n = s.add_parser("lint")
+    n.add_argument("queue", help="'발송 큐' 탭을 CSV로 받은 파일")
+    n.add_argument("--templates", default=str(HERE / "templates.json"))
+    n.set_defaults(fn=lint)
     a = p.parse_args(argv)
     if a.cmd == "build" and not a.ledger:
         sys.exit("--ledger가 필요합니다 (중복 발송 방지)")
