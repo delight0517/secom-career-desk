@@ -35,7 +35,24 @@
     return out;
   }
 
-  const api = { DAYS, SLOTS, overlap, parse };
+  // 시간표 글(한 줄에 수업 하나, 예: "월,수 09:00~10:30")을 못 하는 시간 칸으로 바꿉니다.
+  function busyFrom(text) {
+    const busy = new Set(), skipped = [];
+    let read = 0;
+    for (const line of String(text || '').split(/[\n;]/).map(l => l.trim()).filter(Boolean)) {
+      const p = parse(line), start = hour(p.start), end = hour(p.end);
+      if (!p.days.length || Number.isNaN(start) || Number.isNaN(end) || start === end) { skipped.push(line); continue; }
+      read += 1;
+      const until = end > start ? end : end + 24;
+      for (const d of p.days) SLOTS.forEach(([, a, b], i) => {
+        if (start < b && until > a) busy.add(`${d}-${i}`);
+        if (until > a + 24) busy.add(`${(d + 1) % 7}-${i}`);
+      });
+    }
+    return { busy: [...busy].sort(), read, skipped };
+  }
+
+  const api = { DAYS, SLOTS, overlap, parse, busyFrom };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SecomShift = api;
 })(typeof window !== 'undefined' ? window : globalThis);
