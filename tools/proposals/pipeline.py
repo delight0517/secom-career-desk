@@ -197,19 +197,43 @@ def address_problem(contact, blocked, checked):
     return ""
 
 
+def localized(template, lang):
+    """받는 곳 언어의 (체험 링크, 제목, 본문). 없으면 (None, 고쳐야 할 이유)."""
+    if lang in ("", "ko"):
+        return (template.get("demo"), template["subject"], template["body"]), ""
+    link = template.get("links", {}).get(lang)
+    if not link:
+        return None, f"체험 화면이 {lang} 언어를 지원하지 않음"
+    if f"subject_{lang}" not in template or f"body_{lang}" not in template:
+        return None, f"{lang} 메일 틀 없음"
+    return (link, template[f"subject_{lang}"], template[f"body_{lang}"]), ""
+
+
 def lint(args):
     """메일 본문에 등록된 체험 링크가 없는 줄을 찾는다. 업체 홈페이지 주소는 치지 않는다."""
-    demos = [t["demo"] for t in json.loads(Path(args.templates).read_text(encoding="utf-8")).values() if t.get("demo")]
+    templates = json.loads(Path(args.templates).read_text(encoding="utf-8")).values()
+    demos = [t["demo"] for t in templates if t.get("demo")]
+    by_lang = {}
+    for t in templates:
+        for lang, link in t.get("links", {}).items():
+            by_lang.setdefault(lang, []).append(link)
     rows = [r for r in read_csv(args.queue) if (r.get("상태") or r.get("status", "")).lower() not in ("hold", "sent")]
-    bad = [r.get("업체") or r.get("name") for r in rows
-           if not any(d in (r.get("메일 본문") or r.get("body") or "") for d in demos)]
+    bad, wrong_lang = [], []
+    for r in rows:
+        name, body = r.get("업체") or r.get("name"), r.get("메일 본문") or r.get("body") or ""
+        lang = (r.get("언어") or r.get("lang") or "ko").lower()
+        if lang != "ko":
+            if not any(x in body for x in by_lang.get(lang, [])):
+                wrong_lang.append(name)
+        elif not any(d in body for d in demos):
+            bad.append(name)
     blocked, checked, address = blocked_emails(args.block, args.ledger), {}, {}
     for r in rows:
         why = address_problem(r.get("업무 이메일") or r.get("contact"), blocked, checked)
         if why:
             address[r.get("업체") or r.get("name")] = why
-    print(json.dumps({"no_demo_link": bad, "bad_address": address}, ensure_ascii=False))
-    if bad or address:
+    print(json.dumps({"no_demo_link": bad, "wrong_language": wrong_lang, "bad_address": address}, ensure_ascii=False))
+    if bad or wrong_lang or address:
         sys.exit(1)
 
 
@@ -223,7 +247,9 @@ def build(args):
     hooks = {r.get("name"): r.get("hook") for r in read_csv(args.hooks)}
     ready, need_hook, skipped, checked = [], [], [], {}
     blocked, domains = blocked_emails(args.block, args.ledger), {}
+    fix_first = {}
     for r in read_csv(args.candidates):
+        lang = (r.get("lang") or "ko").lower()
         k = keys(r.get("name"), r.get("contact"), r.get("official_url"))
         reason = ""
         if r.get("invite_status") != "ok" or not r.get("invite_quote"):
@@ -238,8 +264,11 @@ def build(args):
             reason = "맞는 제안이 없는 업종"
         elif not templates[r["category"]].get("demo"):
             reason = "체험 링크 없음"
+        elif localized(templates[r["category"]], lang)[1]:
+            reason = localized(templates[r["category"]], lang)[1]
+            fix_first.setdefault(reason, []).append(r.get("name"))
         else:
-            demo = templates[r["category"]]["demo"]
+            demo = localized(templates[r["category"]], lang)[0][0]
             if demo not in checked:
                 checked[demo] = link_status(demo)
             if checked[demo] == "broken":
@@ -255,14 +284,18 @@ def build(args):
     out.mkdir(parents=True, exist_ok=True)
     for r in ready:
         t = templates[r["category"]]
-        fill = {"name": r["name"], "hook": r["hook"].rstrip(), "sender": args.sender, "url": r["official_url"], "link": t["demo"]}
-        r["subject"], r["body"] = t["subject"].format(**fill), t["body"].format(**fill)
-        r["demo_url"], r["demo_check"] = t["demo"], checked[t["demo"]]
-        if t["demo"] not in r["body"]:
+        (link, subject, body), _ = localized(t, (r.get("lang") or "ko").lower())
+        fill = {"name": r["name"], "hook": r["hook"].rstrip(), "sender": args.sender, "url": r["official_url"], "link": link}
+        r["subject"], r["body"] = subject.format(**fill), body.format(**fill)
+        r["demo_url"], r["demo_check"] = link, checked[link]
+        if link not in r["body"]:
             sys.exit(f"초안에 체험 링크가 없습니다: {r['category']} 틀의 본문에 {{link}}가 필요합니다")
     write_csv(out / "drafts.csv", ready, OUT_FIELDS + ["subject", "body", "demo_url", "demo_check"])
     write_csv(out / "hooks_needed.csv", need_hook, ["name", "category", "official_url", "invite_quote", "hook"])
     write_csv(out / "skipped.csv", skipped, OUT_FIELDS + ["reason"])
+    # 고치면 보낼 수 있는 문제: 다음 묶음 전에 먼저 고친다
+    (out / "fix_first.md").write_text("# 다음 묶음 전에 고칠 것\n\n" + ("".join(
+        f"- {why}: {len(names)}곳 ({', '.join(names)})\n" for why, names in fix_first.items()) or "- 없음\n"), encoding="utf-8")
     for old in out.glob("review*.md"):
         old.unlink()
     size = max(1, min(args.batch, 10))
@@ -273,7 +306,7 @@ def build(args):
             md.append(f"## {i}. {r['name']}\n- 근거: {r['invite_quote']}\n- 출처: {r['official_url']} ({r['checked_on']})\n"
                   f"- 접수: {r['contact'] or '사이트 양식'}\n- 체험 링크: {r['demo_url']} ({'열림 확인' if r['demo_check'] == 'ok' else '열림 미확인'})\n- 제목: {r['subject']}\n\n{r['body']}\n")
         (out / f"review-{n:02d}.md").write_text("\n".join(md), encoding="utf-8")
-    print(json.dumps({"batches": len(chunks), "drafts": len(ready), "need_hook": len(need_hook), "skipped": len(skipped)}, ensure_ascii=False))
+    print(json.dumps({"batches": len(chunks), "drafts": len(ready), "need_hook": len(need_hook), "skipped": len(skipped), "fix_first": {k: len(v) for k, v in fix_first.items()}}, ensure_ascii=False))
 
 
 def main(argv=None):
