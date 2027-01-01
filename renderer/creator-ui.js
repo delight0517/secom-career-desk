@@ -32,6 +32,8 @@
   let current = null;
   function renderPlan(p) {
     output.replaceChildren(el('h3',p.title),el('p','썸네일 · ' + p.thumbnail));
+    if (window.SecomCreatorVisuals) output.append(window.SecomCreatorVisuals.render(p));
+    if (p.imageBrief) output.append(el('p','이미지 제작 지시 · ' + p.imageBrief));
     p.scenes.forEach(s => {
       const box = el('article'); box.style.cssText = 'padding:10px 0;border-bottom:1px solid #d8e0eb';
       box.append(el('strong',s.time + ' · ' + s.shot),el('p','한국어 대본 · ' + s.ko),el('p','English · ' + s.en)); output.append(box);
