@@ -72,7 +72,11 @@
     try { await navigator.clipboard.writeText(value); status.textContent='복사했습니다.'; }
     catch { const t=el('textarea'); t.value=value; t.style.width='100%'; dialog.append(t); t.select(); status.textContent='선택된 내용을 복사하세요.'; }
   });
-  dialog.append(heading,el('p','주제와 실제 결과를 정하면 촬영표와 한영 대본을 생성합니다. 현장 정보는 직접 확인하세요.'),
+  const mode = el('select');
+  [['game','게임 창작'],['food','음식과 예산'],['life','일상과 지역']].forEach(([v,t])=>{const o=el('option',t);o.value=v;mode.append(o);});
+  fields.mode=mode;
+  const modeLabel=el('label','콘티 유형 · '); modeLabel.append(mode);
+  dialog.append(heading,modeLabel,el('p','주제와 실제 결과를 정하면 촬영표와 한영 대본을 생성합니다. 현장 정보는 직접 확인하세요.'),
     field('topic','오늘의 주제','부산 골목을 게임 마을로 그리기'),
     field('place','지역','부산'),field('payoff','마지막에 보여줄 결과','실제 완성한 마을 스케치'),
     generate,output,el('h3','촬영 피드백'),feedback,add,history,exportButton,button('닫기',()=>dialog.close()),status);
