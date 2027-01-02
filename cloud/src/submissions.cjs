@@ -87,3 +87,34 @@ function decideSubmission(store, userId, id, decision, device = 'phone') {
 }
 
 module.exports = { SUBMISSION_TOOLS, SUBMISSION_STATES: STATES, createSubmissionHandlers, decideSubmission };
+
+// 폰 승인함 주소(Node 서버와 Cloudflare 워커가 같이 씀). 호출 쪽에서 폰 열쇠를 확인한 뒤에만 부릅니다.
+//   GET  /v1/submissions?state=승인 대기
+//   POST /v1/submissions/<id>/decision  {"decision":"approve"|"reject"}
+//   POST /v1/submissions/<id>/result    {"result":"접수함"|"접수 실패", "note"}  승인된 것을 폰 메일 앱·사이트에서 보낸 뒤 기록
+function phoneRoute(store, userId, { method, path, query = {}, body = {}, device = 'phone' }) {
+  if (path === '/v1/submissions' && method === 'GET') {
+    const items = store.list(userId, 'submission').map(show).filter((x) => !query.state || x.state === query.state);
+    return { status: 200, body: { items } };
+  }
+  const m = String(path).match(/^\/v1\/submissions\/(sub_[\w-]+)\/(decision|result)$/);
+  if (!m || method !== 'POST') return { status: 404, body: { error: 'not found' } };
+  if (m[2] === 'decision') {
+    const r = decideSubmission(store, userId, m[1], body && body.decision, (body && body.device) || device);
+    return r ? { status: 200, body: r } : { status: 404, body: { error: 'no submission with that id' } };
+  }
+  const rec = store.get(userId, 'submission', m[1]);
+  if (!rec) return { status: 404, body: { error: 'no submission with that id' } };
+  const result = body && body.result;
+  if (!['접수함', '접수 실패'].includes(result)) throw new Error('invalid result');
+  if (rec.data.state !== '승인됨') throw Object.assign(new Error(`invalid state: ${rec.data.state}`), { status: 409 });
+  const data = { ...rec.data, state: result, resultNote: String((body && body.note) || '').slice(0, 500), doneAt: new Date().toISOString() };
+  store.put(userId, 'submission', m[1], data, String(device).slice(0, 80));
+  if (result === '접수함') {
+    const app = store.get(userId, 'application', data.applicationId);
+    if (app && ['관심', '검토 중', '지원 준비'].includes(app.data.status)) store.put(userId, 'application', data.applicationId, { ...app.data, status: '지원 완료', appliedAt: app.data.appliedAt || data.doneAt.slice(0, 10) }, String(device).slice(0, 80));
+  }
+  return { status: 200, body: { id: m[1], ...data } };
+}
+
+module.exports.phoneRoute = phoneRoute;
