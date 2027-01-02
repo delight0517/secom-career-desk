@@ -2,6 +2,8 @@ import csv, tempfile, unittest
 from pathlib import Path
 import pipeline as p
 
+p.real_link_status = p.link_status
+p.link_status = lambda url: "ok"
 p.mail_status = lambda domain: "none" if domain == "nomail.kr" else "ok"
 
 
@@ -87,6 +89,19 @@ class T(unittest.TestCase):
             p.write_csv(d / "q.csv", [{"업체": "us", "언어": "en", "메일 본문": "https://x.dev/"}], ["업체", "언어", "메일 본문"])
             with self.assertRaises(SystemExit):
                 p.main(["lint", str(d / "q.csv"), "--templates", str(d / "t.json")])
+
+    def test_closed_links_are_blocked(self):
+        for url in ("https://x.chatgpt.site/a", "https://claude.ai/artifact/1"):
+            self.assertEqual(p.real_link_status(url), "login")
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            p.write_csv(d / "q.csv", [{"업체": "a", "메일 본문": "https://brainwire-games-edge.rogan2534.workers.dev/games/expo/ https://x.chatgpt.site/p."}], ["업체", "메일 본문"])
+            p.link_status = p.real_link_status
+            try:
+                with self.assertRaises(SystemExit):
+                    p.main(["lint", str(d / "q.csv"), "--opened", "https://brainwire-games-edge.rogan2534.workers.dev/games/expo/"])
+            finally:
+                p.link_status = lambda url: "ok"
 
 
 if __name__ == "__main__":
