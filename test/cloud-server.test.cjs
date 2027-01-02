@@ -48,13 +48,13 @@ test('auth: missing, wrong scope, browser origin are refused', async () => {
   } finally { await t.close(); }
 });
 
-test('mcp: initialize and 25 tools listed', async () => {
+test('mcp: initialize and 27 tools listed', async () => {
   const t = await setup();
   try {
     const init = await t.call('/mcp', { token: t.tokens.aMcp, method: 'POST', body: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } } });
     assert.equal(init.body.result.protocolVersion, '2025-06-18');
     const list = await t.call('/mcp', { token: t.tokens.aMcp, method: 'POST', body: { jsonrpc: '2.0', id: 2, method: 'tools/list' } });
-    assert.equal(list.body.result.tools.length, 25);
+    assert.equal(list.body.result.tools.length, 27);
     const note = await t.call('/mcp', { token: t.tokens.aMcp, method: 'POST', body: { jsonrpc: '2.0', method: 'notifications/initialized' } });
     assert.equal(note.status, 202);
   } finally { await t.close(); }

@@ -7,6 +7,7 @@ import core from './secom-mcp-core.cjs';
 import tools from './tools.cjs';
 import alba from './alba.cjs';
 import shifts from './shifts.cjs';
+import submissions from './submissions.cjs';
 import places from './places.cjs';
 import { handleOAuth, open, keyMatches } from './oauth.mjs';
 
@@ -44,7 +45,7 @@ export class SecomData extends DurableObject {
   }
   async mcp(payload, actor = '에이전트 (세콤 MCP)') {
     const backend = tools.createCloudBackend(this.store, this.userId, { actor });
-    return core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, ...shifts.SHIFT_TOOLS, ...places.PLACE_TOOLS] }).handle(payload);
+    return core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, ...shifts.SHIFT_TOOLS, ...places.PLACE_TOOLS, ...submissions.SUBMISSION_TOOLS] }).handle(payload);
   }
 }
 
