@@ -127,15 +127,31 @@ def keys(name, contact, url):
     return k
 
 
+# 만든 사람만 열 수 있는 일이 잦은 곳. 로그아웃 상태를 자동으로 확인할 수 없어 항상 막는다.
+PRIVATE_HOSTS = ("chatgpt.site", "claude.ai", "chatgpt.com", "docs.google.com", "drive.google.com")
+GATE = re.compile(r"(no access|access denied|you don.t have access|sign in to continue|log ?in to continue|"
+                  r"로그인(이|을)? ?(필요|해 ?주세요|후 이용)|접근 권한이 없|권한이 필요|ログインが必要|アクセス権限がありません)", re.I)
+URL = re.compile(r"https?://[^\s<>\"'()\]]+[^\s<>\"'()\].,;:。、]")
+
+
 def link_status(url):
-    """ok: 열림 / broken: 사이트가 오류 응답 / unchecked: 여기서 접속 못 함"""
+    """ok: 로그인 없이 열림 / login: 로그인·권한 필요 / broken: 오류 / unchecked: 여기서 접속 못 함. ok만 보낼 수 있다."""
+    host = (urlsplit(url).hostname or "").lower()
+    if any(host == h or host.endswith("." + h) for h in PRIVATE_HOSTS):
+        return "login"
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=15):
-            return "ok"
+        # 쿠키 없이 요청하므로 로그아웃 상태와 같다
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=15) as r:
+            final, body = r.geturl(), r.read(500_000).decode("utf-8", errors="replace")
     except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return "login"
         return "broken" if e.code in (404, 410) or e.code >= 500 else "unchecked"
     except Exception:
         return "unchecked"
+    if re.search(r"/(log-?in|sign-?in|auth)\b", urlsplit(final).path, re.I) or GATE.search(page_text(body)):
+        return "login"
+    return "ok"
 
 
 def blocked_emails(block, ledgers):
@@ -228,12 +244,20 @@ def lint(args):
         elif not any(d in body for d in demos):
             bad.append(name)
     blocked, checked, address = blocked_emails(args.block, args.ledger), {}, {}
+    opened, status, closed = set(args.opened), {}, {}
     for r in rows:
+        for url in URL.findall(r.get("메일 본문") or r.get("body") or ""):
+            if url in opened:
+                continue
+            if url not in status:
+                status[url] = link_status(url)
+            if status[url] != "ok":
+                closed.setdefault(r.get("업체") or r.get("name"), []).append(f"{url} ({status[url]})")
         why = address_problem(r.get("업무 이메일") or r.get("contact"), blocked, checked)
         if why:
             address[r.get("업체") or r.get("name")] = why
-    print(json.dumps({"no_demo_link": bad, "wrong_language": wrong_lang, "bad_address": address}, ensure_ascii=False))
-    if bad or wrong_lang or address:
+    print(json.dumps({"no_demo_link": bad, "wrong_language": wrong_lang, "closed_link": closed, "bad_address": address}, ensure_ascii=False))
+    if bad or wrong_lang or closed or address:
         sys.exit(1)
 
 
@@ -270,9 +294,9 @@ def build(args):
         else:
             demo = localized(templates[r["category"]], lang)[0][0]
             if demo not in checked:
-                checked[demo] = link_status(demo)
-            if checked[demo] == "broken":
-                reason = "체험 링크가 열리지 않음"
+                checked[demo] = "ok" if demo in args.opened else link_status(demo)
+            if checked[demo] != "ok":
+                reason = f"체험 링크를 로그인 없이 열 수 있는지 확인 안 됨 ({checked[demo]})"
         reason = reason or address_problem(r.get("contact"), blocked, domains)
         if reason:
             skipped.append({**r, "reason": reason})
@@ -288,6 +312,12 @@ def build(args):
         fill = {"name": r["name"], "hook": r["hook"].rstrip(), "sender": args.sender, "url": r["official_url"], "link": link}
         r["subject"], r["body"] = subject.format(**fill), body.format(**fill)
         r["demo_url"], r["demo_check"] = link, checked[link]
+        for url in URL.findall(r["body"]):
+            # 업체 자신의 공식 페이지는 초안의 근거 인용이라 제외
+            if url in (link, r["official_url"]) or url in args.opened:
+                continue
+            if link_status(url) != "ok":
+                sys.exit(f"{r['name']}: 로그인 없이 안 열리는 링크 {url}")
         if link not in r["body"]:
             sys.exit(f"초안에 체험 링크가 없습니다: {r['category']} 틀의 본문에 {{link}}가 필요합니다")
     write_csv(out / "drafts.csv", ready, OUT_FIELDS + ["subject", "body", "demo_url", "demo_check"])
@@ -304,7 +334,7 @@ def build(args):
         md = [f"# 검토 묶음 {n}/{len(chunks)}: 초안 {len(chunk)}건 (보낸 것 없음)\n"]
         for i, r in enumerate(chunk, 1):
             md.append(f"## {i}. {r['name']}\n- 근거: {r['invite_quote']}\n- 출처: {r['official_url']} ({r['checked_on']})\n"
-                  f"- 접수: {r['contact'] or '사이트 양식'}\n- 체험 링크: {r['demo_url']} ({'열림 확인' if r['demo_check'] == 'ok' else '열림 미확인'})\n- 제목: {r['subject']}\n\n{r['body']}\n")
+                  f"- 접수: {r['contact'] or '사이트 양식'}\n- 체험 링크: {r['demo_url']} (로그인 없이 열림 확인)\n- 제목: {r['subject']}\n\n{r['body']}\n")
         (out / f"review-{n:02d}.md").write_text("\n".join(md), encoding="utf-8")
     print(json.dumps({"batches": len(chunks), "drafts": len(ready), "need_hook": len(need_hook), "skipped": len(skipped), "fix_first": {k: len(v) for k, v in fix_first.items()}}, ensure_ascii=False))
 
@@ -326,12 +356,14 @@ def main(argv=None):
     b.add_argument("-o", "--out", default="batch")
     b.add_argument("--block", help="발송 금지 목록 CSV (bounce 명령이 만듦)")
     b.add_argument("--batch", type=int, default=10, help="묶음당 초안 수 (최대 10)")
+    b.add_argument("--opened", action="append", default=[], help="로그아웃 브라우저로 직접 열어 확인한 주소")
     b.set_defaults(fn=build)
     n = s.add_parser("lint")
     n.add_argument("queue", help="'발송 큐' 탭을 CSV로 받은 파일")
     n.add_argument("--templates", default=str(HERE / "templates.json"))
     n.add_argument("--block", help="발송 금지 목록 CSV")
     n.add_argument("--ledger", action="append", default=[])
+    n.add_argument("--opened", action="append", default=[], help="로그아웃 브라우저로 직접 열어 확인한 주소")
     n.set_defaults(fn=lint)
     x = s.add_parser("bounce")
     x.add_argument("block")
