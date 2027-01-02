@@ -29,3 +29,7 @@
 1. AIEB 후보를 `python pipeline.py build verified.csv --templates templates_aieb.json …`로 초안을 만듭니다.
 2. 세콤이 켜지는 PC에서 `python bridge.py queue batch/drafts.csv` → 세콤 업무 대기에 '승인 대기'로 올라옵니다. 받는 주소와 글을 보고 승인한 뒤, 열린 메일 화면에서 사람이 보내기를 누릅니다.
 3. 한 주 뒤 `python bridge.py results <세콤 사용자 폴더>/secom-promo-queue.json --replies replies.csv --block block.csv` → `rank.py --results results.csv`.
+
+## 재고 점검
+
+`python stock.py queue.md --min 20` 는 바로 보낼 수 있는 초안 수가 목표보다 적거나 이미 보낸 주소가 섞이면 알려주고 종료 코드 1을 냅니다. 메일 주소가 든 queue.md는 저장소에 올리지 않습니다.
