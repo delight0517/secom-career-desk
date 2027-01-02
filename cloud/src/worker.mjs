@@ -30,9 +30,15 @@ export class SecomData extends DurableObject {
     super(ctx, env);
     this.store = storeModule.openStore(adapt(ctx.storage));
     const row = this.store.db.prepare('SELECT id FROM users LIMIT 1').get();
-    this.userId = row ? row.id : this.store.createUser('owner@secom.local').id;
+    this.userId = row ? row.id : null;
+  }
+  async readonlySmoke() {
+    if (!this.userId) return false;
+    this.store.db.prepare('SELECT 1 FROM records WHERE user_id = ? LIMIT 1').get(this.userId);
+    return true;
   }
   async mcp(payload, actor = 'ChatGPT (세콤 MCP)') {
+    if (!this.userId) this.userId = this.store.createUser('owner@secom.local').id;
     const backend = tools.createCloudBackend(this.store, this.userId, { actor });
     return core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, ...shifts.SHIFT_TOOLS] }).handle(payload);
   }
@@ -46,12 +52,17 @@ export default {
     if (pathname === '/healthz') return json({ ok: true });
     const inPath = (pathname.match(/^\/mcp\/([\w-]+)$/) || [])[1];
     const header = String(request.headers.get('authorization') || '');
-    const inHeader = pathname === '/mcp' && header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const inHeader = (pathname === '/mcp' || pathname === '/v1/readonly-smoke') && header.startsWith('Bearer ') ? header.slice(7).trim() : '';
     const given = inPath || inHeader;
     // 열쇠가 없거나 짧게 설정되면 아무도 못 들어옵니다.
     if (!given || !env.SECOM_KEY || env.SECOM_KEY.length < 32
       || !crypto.subtle.timingSafeEqual(await digest(given), await digest(env.SECOM_KEY))) {
-      return pathname === '/mcp' ? json({ error: 'unauthorized' }, 401, { 'www-authenticate': 'Bearer' }) : json({ error: 'not found' }, 404);
+      return (pathname === '/mcp' || pathname === '/v1/readonly-smoke') ? json({ error: 'unauthorized' }, 401, { 'www-authenticate': 'Bearer' }) : json({ error: 'not found' }, 404);
+    }
+    if (pathname === '/v1/readonly-smoke') {
+      if (request.method !== 'GET') return json({ error: 'method not allowed' }, 405, { allow: 'GET' });
+      const ok = await env.SECOM_DATA.get(env.SECOM_DATA.idFromName('owner')).readonlySmoke();
+      return ok ? json({ service: 'secom', schema: 1, ok: true }) : json({ error: 'account unavailable' }, 503);
     }
     if (request.method !== 'POST') return json({ error: 'use POST' }, 405, { allow: 'POST' });
     if (!String(request.headers.get('content-type')).startsWith('application/json')) return json({ error: 'content-type must be application/json' }, 415);
