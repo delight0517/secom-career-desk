@@ -1,7 +1,7 @@
 {
   "name": "secom-career-desk",
-  "version": "0.3.0",
-  "description": "세콤 플래너(지원 기록·일정·작업·자료실·알바)를 API 토큰으로 연결해 Claude가 읽고 정리합니다. 교회·식당·수업·여행 후기를 찾고 본인 후기를 남깁니다. 삭제·메일 발송 도구는 없습니다.",
+  "version": "0.4.0",
+  "description": "세콤 플래너(지원 기록·일정·작업·자료실·알바)를 API 토큰으로 연결해 Claude가 읽고 정리합니다. 교회·식당·수업·여행 후기를 찾고 본인 후기를 남깁니다. 월세·장학금 같은 받을 수 있는 지원을 찾습니다. 삭제·메일 발송 도구는 없습니다.",
   "author": { "name": "delight0517" },
   "repository": "https://github.com/delight0517/secom-career-desk",
   "license": "MIT",

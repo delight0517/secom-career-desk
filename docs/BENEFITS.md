@@ -19,5 +19,8 @@
 ## 2027-01-02에 못 연 곳
 4242.or.kr, sejong.go.kr, mohw.go.kr (자동 접근 거절), 복지로 상세 화면 (오류·응답 없음). 세종의 대학생 전입 지원금은 근거를 찾지 못했습니다.
 
+## 플러그인과 AI 연결
+`find_benefits` 도구가 `cloud/src/benefits.cjs`에 있습니다. 계산 파일은 `web/benefits-core.js`를 `cloud/src/`와 플러그인 `server/`에 복사해 씁니다(시험이 같은지 확인).
+
 ## 다음
 - 캘린더에 마감 넣기, 푸시 알림은 아직 없습니다.
