@@ -1,6 +1,7 @@
 // 세콤을 Cloudflare 무료 요금제에 올리는 진입점. 어느 AI든 같은 주소 하나(/mcp)를 씁니다. 로그인 없이는 아무것도 안 열립니다.
 //   Authorization: Bearer <SECOM_KEY>   헤더를 넣을 수 있는 곳 (Claude Code, Codex 등)
-//   OAuth 로그인                        헤더를 못 넣는 곳 (ChatGPT, claude.ai). 로그인 화면에 SECOM_KEY를 한 번 넣습니다.
+//   OAuth 로그인                        헤더를 못 넣는 곳 (ChatGPT, claude.ai). 로그인 화면에 열쇠를 한 번 넣습니다.
+// 주인은 SECOM_KEY, 다른 사람은 각자의 열쇠(users.mjs)를 쓰고 자료 저장소가 서로 따로입니다.
 import { DurableObject } from 'cloudflare:workers';
 import storeModule from './store.cjs';
 import core from './secom-mcp-core.cjs';
@@ -9,9 +10,12 @@ import alba from './alba.cjs';
 import shifts from './shifts.cjs';
 import submissions from './submissions.cjs';
 import places from './places.cjs';
-import { handleOAuth, open, keyMatches } from './oauth.mjs';
+import benefits from './benefits.cjs';
+import { handleOAuth, open } from './oauth.mjs';
+import { handleUsers, identify } from './users.mjs';
 
 const MAX_BODY = 512 * 1024;
+const DESKTOP_ONLY = ['open_mail_draft_for_review', 'save_library_document', 'prepare_submission', 'list_submissions'];
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers },
 });
@@ -43,9 +47,22 @@ export class SecomData extends DurableObject {
     sql.exec('INSERT INTO used_codes (id, exp) VALUES (?, ?)', id, exp);
     return true;
   }
+  // 사용자가 자기 자료를 지우면 모두 없애고, 그 열쇠는 다시 못 쓰게 표시만 남깁니다.
+  async wipe() {
+    await this.ctx.storage.deleteAll();
+    await this.ctx.storage.put('deleted', true);
+  }
   async mcp(payload, actor = '에이전트 (세콤 MCP)') {
+    if (await this.ctx.storage.get('deleted')) return { deleted: true };
     const backend = tools.createCloudBackend(this.store, this.userId, { actor });
-    return core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, ...shifts.SHIFT_TOOLS, ...places.PLACE_TOOLS, ...submissions.SUBMISSION_TOOLS] }).handle(payload);
+    const dispatcher = core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, benefits.BENEFIT_TOOL, ...shifts.SHIFT_TOOLS, ...places.PLACE_TOOLS, ...submissions.SUBMISSION_TOOLS] });
+    // PC 세콤이 있어야 끝나는 도구는 온라인 서버에서 감춥니다(아직 PC와 동기화가 없습니다).
+    if (payload?.method === 'tools/call' && DESKTOP_ONLY.includes(payload.params?.name)) {
+      return { jsonrpc: '2.0', id: payload.id, error: { code: -32602, message: `Unknown tool: ${payload.params.name}` } };
+    }
+    const reply = await dispatcher.handle(payload);
+    if (reply?.result?.tools) reply.result.tools = reply.result.tools.filter((t) => !DESKTOP_ONLY.includes(t.name));
+    return reply;
   }
 }
 
@@ -55,24 +72,26 @@ export default {
     if (pathname === '/healthz') return json({ ok: true });
     // 열쇠가 없거나 짧게 설정되면 아무도 못 들어옵니다.
     if (!env.SECOM_KEY || env.SECOM_KEY.length < 32) return json({ error: 'not configured' }, 503);
-    const data = () => env.SECOM_DATA.get(env.SECOM_DATA.idFromName('owner'));
-    const auth = await handleOAuth(request, env, (id, exp) => data().useOnce(id, exp));
-    if (auth) return auth;
+    const dataFor = (who) => env.SECOM_DATA.get(env.SECOM_DATA.idFromName(who === 'owner' ? 'owner' : `user:${who}`));
+    const handled = await handleOAuth(request, env, (id, exp) => dataFor('owner').useOnce(id, exp)) || await handleUsers(request, env, dataFor);
+    if (handled) return handled;
     if (pathname !== '/mcp') return json({ error: 'not found' }, 404);
     const header = String(request.headers.get('authorization') || '');
     const given = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-    const byKey = given && await keyMatches(env, given);
-    const byLogin = !byKey && given ? await open(env, given, 'access') : null;
-    if (!byKey && byLogin?.aud !== `${origin}/mcp`) {
-      return json({ error: 'unauthorized' }, 401, { 'www-authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"` });
-    }
+    const byKey = given ? await identify(env, given) : null;
+    const login = !byKey && given ? await open(env, given, 'access') : null;
+    const who = byKey || (login?.aud === `${origin}/mcp` ? login.u : null);
+    const denied = () => json({ error: 'unauthorized' }, 401, { 'www-authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"` });
+    if (!who) return denied();
     if (request.method !== 'POST') return json({ error: 'use POST' }, 405, { allow: 'POST' });
     if (!String(request.headers.get('content-type')).startsWith('application/json')) return json({ error: 'content-type must be application/json' }, 415);
     const text = await request.text();
     if (text.length > MAX_BODY) return json({ error: 'body too large' }, 413);
     let payload;
     try { payload = JSON.parse(text); } catch { return json({ error: 'invalid JSON' }, 400); }
-    const reply = await data().mcp(payload, byKey ? '에이전트 (세콤 열쇠)' : '에이전트 (세콤 로그인)');
+    if (Array.isArray(payload)) return json({ error: 'batch not supported' }, 400);
+    const reply = await dataFor(who).mcp(payload, byKey ? '에이전트 (세콤 열쇠)' : '에이전트 (세콤 로그인)');
+    if (reply?.deleted) return denied();
     return reply === null ? new Response(null, { status: 202 }) : json(reply);
   },
 };

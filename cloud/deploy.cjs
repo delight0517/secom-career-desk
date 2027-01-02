@@ -24,5 +24,11 @@ const file = path.join(os.homedir(), 'secom-connect.txt');
 const old = fs.existsSync(file) ? (fs.readFileSync(file, 'utf8').match(/^열쇠: ([\w-]{32,})$/m) || [])[1] : '';
 const key = old || crypto.randomBytes(32).toString('base64url');
 run(['secret', 'put', 'SECOM_KEY'], `${key}\n`);
-fs.writeFileSync(file, `주소: ${base}/mcp\n열쇠: ${key}\n`, { mode: 0o600 });
-console.log(`\n주소와 열쇠를 여기에 적었어요: ${file}\n열쇠는 비밀번호예요. 채팅이나 저장소에 붙이지 마세요.`);
+// 다른 사람용: 사용자 열쇠를 서명하는 값(바꾸면 모두 끊김)과 가입 초대 코드.
+const kept = (name) => fs.existsSync(file) ? (fs.readFileSync(file, 'utf8').match(new RegExp(`^${name}: ([\\w-]+)$`, 'm')) || [])[1] : '';
+const userSecret = kept('사용자서명') || crypto.randomBytes(32).toString('base64url');
+const invite = kept('초대코드') || crypto.randomBytes(12).toString('base64url');
+run(['secret', 'put', 'SECOM_USER_SECRET'], `${userSecret}\n`);
+run(['secret', 'put', 'SECOM_SIGNUP'], `${invite}\n`);
+fs.writeFileSync(file, `주소: ${base}/mcp\n열쇠: ${key}\n초대코드: ${invite}\n사용자서명: ${userSecret}\n`, { mode: 0o600 });
+console.log(`\n주소·열쇠·초대코드를 여기에 적었어요: ${file}\n친구에게는 ${base}/signup 과 초대코드만 주세요.\n열쇠는 비밀번호예요. 채팅이나 저장소에 붙이지 마세요.`);

@@ -1,5 +1,7 @@
 # 세콤을 AI에 연결하기
 
+다른 사람에게 줄 안내는 `docs/INSTALL.md`. 아래는 서버 주인용입니다.
+
 **세콤 = 세콤 비서 앱 = Secom Career Desk.** 같은 앱이고, 저장소는 `delight0517/secom-career-desk`입니다.
 
 어느 AI든 원격 MCP 주소 하나를 씁니다. 주소와 열쇠는 `node cloud/deploy.cjs`를 실행한 PC의 홈 폴더 `secom-connect.txt`에 있습니다. 열쇠는 비밀번호이니 채팅이나 저장소에 붙이지 않습니다.
