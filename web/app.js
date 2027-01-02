@@ -1,18 +1,19 @@
 // 세콤 알바 웹. 모든 기록은 이 기기의 localStorage에만 둡니다.
 (() => {
-  const { DAYS, SLOTS, overlap, parse } = window.SecomShift;
+  const { DAYS, SLOTS, overlap, parse, busyFrom } = window.SecomShift;
+  const { match } = window.SecomMatch;
   const KEY = 'secom-alba-web-v1';
   const STATUSES = ['관심', '지원 준비', '지원 완료', '면접', '합격', '불합격', '포기'];
   const $ = (s, el = document) => el.querySelector(s);
   const view = $('#view');
-  const empty = () => ({ items: [], busy: [], area: '', me: '' });
+  const empty = () => ({ items: [], busy: [], area: '', me: '', keywords: '' });
 
   // 가져온 파일도 화면에 그대로 쓰이므로 모양을 맞춰서만 받습니다.
   const text = (v, n = 4000) => typeof v === 'string' ? v.slice(0, n) : '';
   function clean(raw) {
     const d = empty();
     if (!raw || !Array.isArray(raw.items)) throw new Error('bad');
-    d.area = text(raw.area, 60); d.me = text(raw.me, 300);
+    d.area = text(raw.area, 60); d.me = text(raw.me, 300); d.keywords = text(raw.keywords, 300);
     d.busy = (Array.isArray(raw.busy) ? raw.busy : []).filter(k => /^[0-6]-[0-3]$/.test(k));
     d.items = raw.items.filter(x => x && typeof x === 'object').map(x => {
       const item = { id: text(x.id, 40).replace(/[^\w-]/g, '') || newId(), genre: '알바', status: STATUSES.includes(x.status) ? x.status : '관심' };
@@ -40,6 +41,11 @@
     return o.clash.length ? `<span class="tag warn">${o.total}일 중 ${o.clash.length}일 겹침 (${o.clash.map(d => DAYS[d]).join('·')})</span>` : '<span class="tag ok">내 일정과 안 겹침</span>';
   }
 
+  function matchTag(item) {
+    const m = match(item, data.keywords);
+    return m.length ? ` <span class="tag ok">관심: ${esc(m.join('·'))}</span>` : '';
+  }
+
   const screens = {
     home() {
       const s = window.SecomAlba.summarize(data.items);
@@ -57,9 +63,9 @@
         <div class="card"><b>나만의 방</b><p class="sub">내 음악을 틀고, 같이 하고 싶은 게임을 모아 두는 방이에요.</p>
           <div class="btns"><a class="btn" href="https://brainwire-games-edge.rogan2534.workers.dev/games/room-clean/market/room/">내 방 들어가기</a></div></div>
         ${s.actions.length ? '<h2>오늘 할 일</h2>' + s.actions.map(a => `<div class="card" data-open="${esc(a.id)}"><b>${esc(a.label)}</b><p class="sub">${esc(a.text)}</p></div>`).join('') : ''}
-        <h2>공고 (덜 겹치는 순)</h2>
-        ${[...data.items].sort((a, b) => rank(a) - rank(b)).map(i => `<div class="card"><div class="row"><b>${esc(i.company || '가게 이름 없음')}</b><span class="sub">${esc(i.status)}</span></div>
-          <p class="sub">${esc((i.days || []).map(d => DAYS[d]).join('·'))} ${esc(i.start || '')}${i.end ? '~' + esc(i.end) : ''} ${i.pay ? '· 시급 ' + Number(i.pay).toLocaleString('ko-KR') + '원' : ''}</p>${badge(i)}
+        <h2>공고 (덜 겹치는 순, 같으면 관심 키워드 순)</h2>
+        ${[...data.items].sort((a, b) => rank(a) - rank(b) || match(b, data.keywords).length - match(a, data.keywords).length).map(i => `<div class="card"><div class="row"><b>${esc(i.company || '가게 이름 없음')}</b><span class="sub">${esc(i.status)}</span></div>
+          <p class="sub">${esc((i.days || []).map(d => DAYS[d]).join('·'))} ${esc(i.start || '')}${i.end ? '~' + esc(i.end) : ''} ${i.pay ? '· 시급 ' + Number(i.pay).toLocaleString('ko-KR') + '원' : ''}</p>${badge(i)}${matchTag(i)}
           <div class="btns"><button data-open="${esc(i.id)}">열기</button></div></div>`).join('') || '<p class="sub">아직 없어요.</p>'}`;
       const link = () => view.querySelectorAll('[data-meet]').forEach(el => { el.href = 'https://brainwire-games-edge.rogan2534.workers.dev/games/room-clean/market/?' + new URLSearchParams({ kind: el.dataset.meet, q: $('#meetWhere', view).value.trim(), date: $('#meetDate', view).value }) + '#semap'; });
       $('#meetWhere', view).oninput = link; $('#meetDate', view).oninput = link; link();
@@ -70,8 +76,10 @@
       const v = item || { status: '관심', days: [] };
       const q = encodeURIComponent(data.area);
       view.innerHTML = `<h1>${item ? '공고 열기' : '공고 추가'}</h1>
-        ${item ? `<p>${badge(item)}</p>` : `<div class="card"><label for="area">동네</label><input id="area" value="${esc(data.area)}" placeholder="예: 조치원">
-          <div class="btns"><a class="btn" target="_blank" rel="noopener" id="s1" href="https://www.albamon.com/total-search?keyword=${q}">알바몬에서 찾기</a><a class="btn" target="_blank" rel="noopener" id="s2" href="https://www.alba.co.kr/search/Search.asp?wsSrchWord=${q}">알바천국에서 찾기</a></div>
+        ${item ? `<p>${badge(item)}${matchTag(item)}</p>` : `<div class="card"><label for="area">동네</label><input id="area" value="${esc(data.area)}" placeholder="예: 조치원">
+          <div class="btns"><a class="btn" target="_blank" rel="noopener" id="s1" href="https://www.albamon.com/total-search?keyword=${q}">알바몬에서 찾기</a><a class="btn" target="_blank" rel="noopener" id="s2" href="https://www.alba.co.kr/search/Search.asp?wsSrchWord=${q}">알바천국에서 찾기</a><a class="btn" target="_blank" rel="noopener" id="s3" href="https://www.wanted.co.kr/search?query=${q}">원티드에서 찾기</a></div>
+          <div class="btns"><a class="btn" target="_blank" rel="noopener" href="https://www.mediajob.co.kr">미디어잡 열기</a><a class="btn" target="_blank" rel="noopener" href="https://www.filmmakers.co.kr">필름메이커스 열기</a></div>
+          <label for="keywords" style="margin-top:12px">관심 키워드 (쉼표로 나눠요)</label><input id="keywords" maxlength="300" value="${esc(data.keywords)}" placeholder="예: 촬영, 편집, 주말">
           <label for="paste" style="margin-top:12px">공고 글 붙여넣기</label><textarea id="paste" rows="3" placeholder="예: 카페 주말 13:00~18:00 시급 11,000원"></textarea><button id="read">요일·시간·시급 읽어오기</button><p class="sub" id="readMsg"></p></div>`}
         <form id="f" class="card">
           <label for="company">가게·회사 (몰라도 저장돼요)</label><input id="company" value="${esc(v.company)}">
@@ -94,7 +102,9 @@
       const f = $('#f', view);
       f.querySelectorAll('[data-day]').forEach(b => b.onclick = () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'));
       const area = $('#area', view);
-      if (area) area.oninput = () => { data.area = area.value; save(); $('#s1', view).href = 'https://www.albamon.com/total-search?keyword=' + encodeURIComponent(area.value); $('#s2', view).href = 'https://www.alba.co.kr/search/Search.asp?wsSrchWord=' + encodeURIComponent(area.value); };
+      if (area) area.oninput = () => { data.area = area.value; save(); $('#s1', view).href = 'https://www.albamon.com/total-search?keyword=' + encodeURIComponent(area.value); $('#s2', view).href = 'https://www.alba.co.kr/search/Search.asp?wsSrchWord=' + encodeURIComponent(area.value); $('#s3', view).href = 'https://www.wanted.co.kr/search?query=' + encodeURIComponent(area.value); };
+      const keywords = $('#keywords', view);
+      if (keywords) keywords.oninput = () => { data.keywords = keywords.value; save(); };
       const read = $('#read', view);
       if (read) read.onclick = () => {
         const raw = $('#paste', view).value, p = parse(raw);
@@ -127,7 +137,14 @@
     time() {
       view.innerHTML = `<h1>일 못 하는 시간</h1><p class="sub">수업·약속이 있는 칸을 눌러요. 새벽 0~6시, 오전 6~12시, 오후 12~18시, 저녁 18~24시.</p>
         <div class="card week"><span></span>${DAYS.map(d => `<span>${d}</span>`).join('')}
-        ${SLOTS.map(([n], s) => `<span>${n}</span>` + DAYS.map((d, i) => `<button data-busy="${i}-${s}" aria-label="${d} ${n}" aria-pressed="${data.busy.includes(`${i}-${s}`)}">${data.busy.includes(`${i}-${s}`) ? '✕' : ''}</button>`).join('')).join('')}</div>`;
+        ${SLOTS.map(([n], s) => `<span>${n}</span>` + DAYS.map((d, i) => `<button data-busy="${i}-${s}" aria-label="${d} ${n}" aria-pressed="${data.busy.includes(`${i}-${s}`)}">${data.busy.includes(`${i}-${s}`) ? '✕' : ''}</button>`).join('')).join('')}</div>
+        <div class="card"><label for="table">시간표 글로 한 번에 넣기</label><textarea id="table" rows="4" placeholder="한 줄에 하나씩&#10;월,수 09:00~10:30&#10;금 13:00~16:00"></textarea><button id="fill">내 시간에 더하기</button><p class="sub" id="fillMsg">칸은 6시간 단위라, 조금만 겹쳐도 그 칸 전체가 막혀요.</p></div>`;
+      $('#fill', view).onclick = () => {
+        const r = busyFrom($('#table', view).value);
+        if (!r.read) { $('#fillMsg', view).textContent = '읽지 못했어요. "월 09:00~10:30"처럼 적어 주세요.'; return; }
+        data.busy = [...new Set([...data.busy, ...r.busy])]; save(); go('time');
+        $('#fillMsg', view).textContent = `${r.read}줄을 넣었어요.` + (r.skipped.length ? ` 못 읽은 줄: ${r.skipped.join(' / ')}` : '');
+      };
       view.querySelectorAll('[data-busy]').forEach(b => b.onclick = () => {
         const k = b.dataset.busy, on = !data.busy.includes(k);
         data.busy = on ? [...data.busy, k] : data.busy.filter(x => x !== k);

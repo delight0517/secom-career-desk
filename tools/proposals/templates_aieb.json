@@ -1,0 +1,12 @@
+{
+ "club": {
+  "subject": "[무료 지원] {name} 독서·글쓰기 모임에서 쓸 AIEB",
+  "body": "안녕하세요, {name} 담당자님.\n\n공개하신 연락처({url})를 보고 연락드립니다.\n{hook}\n\n저는 AI Educational Book(AIEB)을 만드는 대학생입니다. 읽고, 복습하고, 내 글로 쓰는 것을 돕는 윈도우 앱입니다. 모임에서 써 보신다면 설치와 사용을 무료로 도와드리고 싶습니다.\n\n아래 주소에서 앱 소개와 받기를 볼 수 있습니다.\n{link}\n\n원치 않으시면 답하지 않으셔도 됩니다. 다시 연락드리지 않겠습니다.\n\n{sender} 드림",
+  "demo": "https://delight0517.github.io/ai-educational-book/"
+ },
+ "bookstore": {
+  "subject": "[무료 지원] {name} 독서 모임에서 쓸 AIEB",
+  "body": "안녕하세요, {name} 담당자님.\n\n공식 안내({url})를 보고 연락드립니다.\n{hook}\n\n저는 AI Educational Book(AIEB)을 만드는 대학생입니다. 책을 읽고, 복습하고, 내 글로 쓰는 것을 돕는 윈도우 앱입니다. 책방의 독서 모임에서 써 보신다면 설치와 사용을 무료로 도와드리고 싶습니다.\n\n아래 주소에서 앱 소개와 받기를 볼 수 있습니다.\n{link}\n\n원치 않으시면 답하지 않으셔도 됩니다. 다시 연락드리지 않겠습니다.\n\n{sender} 드림",
+  "demo": "https://delight0517.github.io/ai-educational-book/"
+ }
+}

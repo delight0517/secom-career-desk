@@ -18,16 +18,9 @@ Claude / agents ─/mcp─────┘        └─ command queue → deskto
 
 The desktop side is `cloud-sync-core.cjs`: `createCloudSync({ baseUrl, token, adapters })` with `applicationsAdapter(localStorage)` and `profileAdapter(localStorage)`, then `syncOnce()`.
 
-## ChatGPT 대화창에서 쓰기
+## AI 대화창에서 쓰기
 
-ChatGPT는 인터넷의 HTTPS 주소만 붙고, 인증은 OAuth 또는 없음입니다. OAuth가 생기기 전까지 혼자 쓸 때만:
-
-    SECOM_URL_TOKEN=1 npm run cloud:start      # HTTPS 터널이나 호스팅 뒤에서
-    # ChatGPT 설정 → 개발자 모드 → 서버 주소: https://<호스트>/mcp/<mcp 열쇠>, 인증 없음
-
-주소 자체가 비밀번호입니다. 다른 사람에게 보여 주지 말고, 새면 `revoke-token` 하세요. 터널·호스팅 쪽 접속 기록에는 주소가 남을 수 있습니다.
-
-`prepare_alba_application`: 공고 글 → 요일·시간·시급, 못 하는 시간과 겹침, 지원 문장. 보내지 않습니다.
+ChatGPT, claude.ai, Claude Code, Codex 연결 방법은 `docs/CONNECT.md`.
 
 ## 알바 근무 기록 도구
 
@@ -43,7 +36,7 @@ ChatGPT는 인터넷의 HTTPS 주소만 붙고, 인증은 OAuth 또는 없음입
 
     node cloud/deploy.cjs
 
-끝나면 홈 폴더의 `secom-chatgpt-address.txt`에 있는 주소를 ChatGPT의 플러그인 → + → Add custom MCP server에 넣고 인증은 없음으로 고릅니다. 데스크톱 세콤 자료와의 동기화는 아직 이 배포에 없습니다.
+주소와 열쇠가 홈 폴더 `secom-connect.txt`에 적힙니다. 로그인(열쇠 또는 OAuth) 없이는 열리지 않습니다. 데스크톱 세콤 자료와의 동기화는 아직 없습니다.
 
 ## Safety
 
@@ -55,5 +48,5 @@ ChatGPT는 인터넷의 HTTPS 주소만 붙고, 인증은 OAuth 또는 없음입
 
 ## Not yet
 
-- Not deployed. Sign-up, login and MCP OAuth (needed for claude.ai custom connectors) come later; today access is by token.
+- Not deployed. No sign-up for other people: the deployed Worker has one owner (key or OAuth login). The local Node server uses tokens only.
 - The desktop settings screen that turns sync on is the next change.

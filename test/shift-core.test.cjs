@@ -17,3 +17,8 @@ test('counts clashing days, including shifts past midnight', () => {
   assert.deepStrictEqual(overlap({ days: [0], start: '12:00', end: '18:00' }, ['0-1', '0-3']), { total: 1, clash: [] });
   assert.strictEqual(overlap({ days: [], start: '12:00', end: '18:00' }, []), null);
 });
+
+test('turns timetable lines into busy slots', () => {
+  const { busyFrom } = require('../web/shift-core.js');
+  assert.deepStrictEqual(busyFrom('월,수 09:00~10:30 자료구조\n금 22:00~02:00\n메모'), { busy: ['0-1', '2-1', '4-3', '5-0'], read: 2, skipped: ['메모'] });
+});

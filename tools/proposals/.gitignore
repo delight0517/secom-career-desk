@@ -1,0 +1,3 @@
+*.csv
+batch/
+__pycache__/

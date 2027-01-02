@@ -9,6 +9,7 @@ const { STATUSES, TASK_STATUSES } = require('./secom-mcp-core.cjs');
 const { prepareAlba } = require('./alba.cjs');
 const { createShiftHandlers } = require('./shifts.cjs');
 const { createSubmissionHandlers } = require('./submissions.cjs');
+const { createPlaceHandlers } = require('./places.cjs');
 
 const APPLIED = ['지원 완료', '접수 확인', '면접', '합격', '불합격'];
 const CLOSED = ['합격', '불합격', '포기', '지원 안 함', '지원 실패'];
@@ -202,7 +203,7 @@ function createCloudBackend(store, userId, { actor = 'Claude (세콤 클라우�
     },
   };
 
-  Object.assign(handlers, createShiftHandlers(store, userId, today, actor));
+  Object.assign(handlers, createShiftHandlers(store, userId, today, actor), createPlaceHandlers());
   Object.assign(handlers, createSubmissionHandlers(store, userId, actor));
 
   return {
