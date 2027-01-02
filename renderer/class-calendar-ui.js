@@ -53,6 +53,44 @@
     status.dataset.error = isError ? 'true' : 'false';
   };
   const api = window.secomDesktop;
+  // The summary reads the existing calendar; it never creates or changes schedules.
+  const nextPanel = document.createElement('section');
+  nextPanel.className = 'panel';
+  nextPanel.setAttribute('aria-label', '다가오는 수업');
+  nextPanel.style.cssText = 'padding:16px;margin:12px 0';
+  const nextTitle = document.createElement('h2');
+  nextTitle.textContent = '세콤이 챙길 다음 수업';
+  const nextText = document.createElement('p');
+  nextText.setAttribute('role', 'status');
+  nextText.textContent = '수업 일정을 확인하고 있어요.';
+  const nextButton = document.createElement('button');
+  nextButton.type = 'button';
+  nextButton.textContent = '수업 캘린더 열기';
+  nextButton.addEventListener('click', () => openButton.click());
+  nextPanel.append(nextTitle, nextText, nextButton);
+  const header = document.querySelector('header.head');
+  header?.insertAdjacentElement('afterend', nextPanel);
+  let nextRequest = 0;
+  async function refreshNextClass() {
+    const request = ++nextRequest;
+    const now = new Date();
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    try {
+      const result = await api.getClassCalendar({ fromDate: dateKey(now), toDate: dateKey(tomorrow) });
+      if (request !== nextRequest) return;
+      if (!result || result.ok !== true || !Array.isArray(result.occurrences)) throw new Error('calendar unavailable');
+      const next = window.SecomNextClass.nextClass(result.occurrences, now);
+      if (!next) { nextText.textContent = '오늘과 내일 남은 수업이 없어요. 캘린더에서 다른 날짜를 확인할 수 있어요.'; return; }
+      const when = next.date === dateKey(now) ? '오늘' : '내일';
+      nextText.textContent = `${when} ${String(next.time || '').slice(0, 5)} · ${next.title || '수업'}${next.location ? ' · ' + next.location : ''} — 시간과 장소를 확인해 주세요.`;
+    } catch {
+      if (request === nextRequest) nextText.textContent = '일정을 불러오지 못했어요. 수업 캘린더를 열어 다시 확인해 주세요.';
+    }
+  }
+  dialog.addEventListener('close', () => { void refreshNextClass(); });
+  dialog.addEventListener('class-calendar-saved', () => { void refreshNextClass(); });
+  window.addEventListener('focus', () => { void refreshNextClass(); });
+  void refreshNextClass();
   const currentRange = () => {
     const first = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
     const start = new Date(first);
