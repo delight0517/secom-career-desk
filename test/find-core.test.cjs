@@ -37,3 +37,14 @@ test('mail draft needs a real address and at least one https portfolio link', ()
   assert.match(d.subject, /세콤카페 주말 알바/);
   assert.match(d.body, /포폴: https:\/\/a\.example\/p/);
 });
+
+test('approved packet opens as a mail draft and never without a link', () => {
+  const packet = { method: 'email', to: 'jobs@example.com', company: '세콤카페', role: '알바', body: '지원합니다.', attachments: [{ id: 'l', name: '이력서.pdf' }] };
+  assert.throws(() => F.packetMail(packet, []), /링크가 없어요/);
+  const d = F.packetMail(packet, [{ label: '포폴', url: 'https://a.example/p' }]);
+  assert.match(d.body, /포폴: https:\/\/a\.example\/p/);
+  assert.match(d.body, /첨부할 파일: 이력서\.pdf/);
+  assert.ok(d.url.startsWith('mailto:jobs@example.com?'));
+  assert.doesNotMatch(F.packetMail({ ...packet, body: '작품: https://b.example' }, []).body, /포폴:/);
+  assert.throws(() => F.packetMail({ method: 'site', url: 'https://x' }), /이메일 접수/);
+});
