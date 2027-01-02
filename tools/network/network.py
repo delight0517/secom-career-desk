@@ -146,6 +146,29 @@ def find(m, words):
             if all(w.lower() in f"{o['name']} {o['field']} {o['region']} {' '.join(o['why'] + o['signals'])}".lower() for w in words)]
 
 
+def update(records, changes):
+    """바뀐 것만 합칩니다. changes: [{"email" 또는 "name", "status", "signals", "note", "date", ...}]
+    반송·연락 안 함으로 표시된 곳은 다른 상태로 되돌리지 않습니다."""
+    key = lambda c: (c.get("email") or c.get("name", "")).strip().lower()
+    index = {key(c): c for c in records["contacts"]}
+    for ch in changes:
+        if "status" in ch and ch["status"] not in STATUS:
+            raise SystemExit(f"모르는 상태: {ch['status']}")
+        old = index.get(key(ch))
+        if not old:
+            if not ("name" in ch and "status" in ch):
+                raise SystemExit(f"새 연락처에는 name과 status가 필요합니다: {key(ch)}")
+            records["contacts"].append(ch)
+            index[key(ch)] = ch
+            continue
+        ch = dict(ch)
+        if STATUS[old["status"]][0] is None and STATUS.get(ch.get("status"), (None,))[0] is not None:
+            del ch["status"]
+        old["signals"] = sorted(set(old.get("signals", []) + ch.pop("signals", [])))
+        old.update(ch)
+    return records
+
+
 def render(m):
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "view.html"), encoding="utf-8") as f:
         page = f.read()
@@ -159,11 +182,18 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build"); b.add_argument("records"); b.add_argument("-o", "--out", default="out")
     f = sub.add_parser("find"); f.add_argument("map"); f.add_argument("words", nargs="*")
+    u = sub.add_parser("update"); u.add_argument("records"); u.add_argument("changes")
+    u.add_argument("-o", "--out", default="out")
     a = ap.parse_args(argv)
     if a.cmd == "find":
         print(json.dumps(find(load(a.map), a.words)[:10], ensure_ascii=False, indent=1))
         return
-    m = build(load(a.records))
+    records = load(a.records)
+    if a.cmd == "update":
+        records = update(records, load(a.changes))
+        with open(a.records, "w", encoding="utf-8") as fh:
+            json.dump(records, fh, ensure_ascii=False)
+    m = build(records)
     os.makedirs(a.out, exist_ok=True)
     for name, text in (("map.json", json.dumps(m, ensure_ascii=False, separators=(",", ":"))),
                        ("ai_view.json", json.dumps(summary(m), ensure_ascii=False, separators=(",", ":"))),
