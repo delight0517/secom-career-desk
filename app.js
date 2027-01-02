@@ -35,6 +35,12 @@
     try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch { alert('저장하지 못했어요. 브라우저의 저장 공간이나 비공개 모드를 확인해 주세요.'); return false; }
   };
 
+  // 승인함 주소·폰 열쇠는 공고 기록과 따로, 이 기기에만 둡니다(내보내기에 안 들어감).
+  const INBOX = 'secom-phone-inbox-v1';
+  let inbox = { base: '', key: '' };
+  try { const v = JSON.parse(localStorage.getItem(INBOX) || '{}'); inbox = { base: text(v.base, 200), key: text(v.key, 200) }; } catch {}
+  const saveInbox = () => { try { localStorage.setItem(INBOX, JSON.stringify(inbox)); } catch {} };
+
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const safeLink = s => /^https?:\/\//i.test(s || '') ? s : '';
 
@@ -81,7 +87,10 @@
           <label for="mTo">받는 주소 (공고에 적힌 메일)</label><input id="mTo" inputmode="email" maxlength="254" placeholder="jobs@example.com">
           <label for="mIntro">한두 줄 소개</label><textarea id="mIntro" rows="3" maxlength="600" placeholder="예: 주말 오후에 일할 수 있고, 카페 경험이 6개월 있어요.">${esc(data.me)}</textarea>
           <button class="pri" id="mMake">메일 앱에서 열기</button><p class="sub" id="mMsg">메일 앱에 초안이 열리고, 보내기는 근후 님이 직접 눌러요.</p></div>
-        <div class="card"><b>GPT·Claude가 보내 주는 지원</b><p class="sub">세콤 플러그인으로 연결한 GPT·Claude가 지원 내용을 만들면, 이 앱의 승인함에서 근후 님이 승인한 것만 접수돼요. 승인함 화면은 준비 중이에요.</p></div>`;
+        <div class="card"><b>승인함: GPT·Claude가 만든 지원</b><p class="sub">세콤 플러그인으로 연결한 GPT·Claude가 만든 지원은 여기서 근후 님이 승인한 것만 나가요. 보내기는 메일 앱에서 직접 눌러요.</p>
+          <label for="iBase">온라인 세콤 주소</label><input id="iBase" inputmode="url" maxlength="200" value="${esc(inbox.base)}" placeholder="https://….workers.dev">
+          <label for="iKey">폰 열쇠 (AI에게 준 열쇠와 달라요)</label><input id="iKey" type="password" maxlength="200" value="${esc(inbox.key)}" autocomplete="off">
+          <button id="iLoad">승인함 불러오기</button><p class="sub" id="iMsg">주소와 폰 열쇠는 이 폰에만 저장되고 내보내기 파일에 들어가지 않아요.</p><div id="iList"></div></div>`;
       view.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { data.portfolio.splice(Number(b.dataset.del), 1); save(); go('mail'); });
       $('#pAdd', view).onclick = () => {
         const url = $('#pUrl', view).value.trim();
@@ -96,6 +105,41 @@
           if (item.id && item.status === '관심') { item.status = '지원 준비'; save(); }
         } catch (e) { $('#mMsg', view).textContent = e.message; }
       };
+      const iMsg = $('#iMsg', view), iList = $('#iList', view);
+      const call = async (path, opts = {}) => {
+        const r = await fetch(inbox.base.replace(/\/+$/, '') + path, { ...opts, headers: { authorization: `Bearer ${inbox.key}`, ...(opts.body ? { 'content-type': 'application/json' } : {}) } });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(r.status === 401 ? '폰 열쇠가 맞지 않아요.' : (j.error || `오류 ${r.status}`));
+        return j;
+      };
+      const load = async () => {
+        inbox.base = $('#iBase', view).value.trim(); inbox.key = $('#iKey', view).value.trim();
+        if (!F.isHttps(inbox.base) || inbox.key.length < 32) { iMsg.textContent = 'https 주소와 폰 열쇠(32자 이상)를 넣어 주세요.'; return; }
+        saveInbox(); iMsg.textContent = '불러오는 중…';
+        try {
+          const items = (await call('/v1/submissions')).items.filter(x => ['승인 대기', '승인됨'].includes(x.state));
+          iMsg.textContent = items.length ? `${items.length}건이 있어요.` : '기다리는 지원이 없어요.';
+          iList.innerHTML = items.map(x => `<div class="card"><div class="row"><b>${esc(x.company || '가게 이름 없음')} ${esc(x.role || '')}</b><span class="tag ${x.state === '승인됨' ? 'ok' : 'warn'}">${esc(x.state)}</span></div>
+            <p class="sub">${x.method === 'email' ? `메일 → ${esc(x.to)}` : `사이트 → ${esc(x.url)}`} · 만든 곳: ${esc(x.createdBy || '')}</p>
+            ${x.subject ? `<p><b>${esc(x.subject)}</b></p>` : ''}<p style="white-space:pre-wrap">${esc(x.body)}</p>
+            ${(x.attachments || []).length ? `<p class="sub">첨부: ${esc(x.attachments.map(a => a.name).join(', '))}</p>` : ''}${x.note ? `<p class="sub">메모: ${esc(x.note)}</p>` : ''}
+            <div class="btns">${x.state === '승인 대기' ? `<button data-dec="approve" data-id="${esc(x.id)}">승인</button><button data-dec="reject" data-id="${esc(x.id)}">거절</button>`
+              : `${x.method === 'email' ? `<button data-send="${esc(x.id)}">메일 앱에서 보내기</button>` : `<a class="btn" target="_blank" rel="noopener" href="${esc(safeLink(x.url))}">사이트 열기</a><button data-copy="${esc(x.id)}">답변 복사</button>`}<button data-res="접수함" data-id="${esc(x.id)}">보냈어요</button><button data-res="접수 실패" data-id="${esc(x.id)}">못 보냈어요</button>`}</div></div>`).join('');
+          iList.querySelectorAll('[data-dec]').forEach(b => b.onclick = async () => {
+            if (b.dataset.dec === 'approve' && !confirm('이 지원을 승인할까요? 승인한 뒤 메일 앱이나 사이트에서 직접 보내요.')) return;
+            try { await call(`/v1/submissions/${b.dataset.id}/decision`, { method: 'POST', body: JSON.stringify({ decision: b.dataset.dec }) }); load(); } catch (e) { iMsg.textContent = e.message; }
+          });
+          iList.querySelectorAll('[data-send]').forEach(b => b.onclick = () => {
+            try { location.href = F.packetMail(items.find(x => x.id === b.dataset.send), data.portfolio).url; } catch (e) { iMsg.textContent = e.message; }
+          });
+          iList.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => navigator.clipboard.writeText(items.find(x => x.id === b.dataset.copy).body).then(() => { iMsg.textContent = '답변을 복사했어요. 사이트에 붙여넣고 직접 제출해요.'; }, () => { iMsg.textContent = '복사하지 못했어요. 글을 길게 눌러 복사해 주세요.'; }));
+          iList.querySelectorAll('[data-res]').forEach(b => b.onclick = async () => {
+            try { await call(`/v1/submissions/${b.dataset.id}/result`, { method: 'POST', body: JSON.stringify({ result: b.dataset.res }) }); load(); } catch (e) { iMsg.textContent = e.message; }
+          });
+        } catch (e) { iMsg.textContent = e.message === 'Failed to fetch' ? '온라인 세콤에 닿지 못했어요. 주소를 확인해 주세요.' : e.message; }
+      };
+      $('#iLoad', view).onclick = load;
+      if (inbox.base && inbox.key) load();
     },
     home() {
       const s = window.SecomAlba.summarize(data.items);

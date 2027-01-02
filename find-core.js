@@ -95,11 +95,26 @@
   const FEATURES = [
     ['지원 기록·진행판', 'web'], ['일 못 하는 시간', 'web'], ['공고 붙여넣기 읽기', 'web'], ['알바 찾기(여러 사이트)', 'web'],
     ['컨디션 맞춤 추천', 'web'], ['포폴 링크 모음', 'web'], ['지원 메일 초안(메일 앱으로)', 'web'], ['데이터 내보내기·가져오기', 'web'],
-    ['GPT·Claude가 만든 접수 승인', 'soon'], ['PC와 동기화', 'soon'], ['자료실(이력서 파일)', 'soon'], ['자기소개서 작성', 'soon'],
+    ['GPT·Claude가 만든 접수 승인', 'web'], ['PC와 동기화', 'soon'], ['자료실(이력서 파일)', 'soon'], ['자기소개서 작성', 'soon'],
     ['수업·시험 일정', 'soon'], ['Gmail 답장 확인', 'soon'], ['Drive 연결', 'soon'],
   ];
 
-  const api = { CONDITIONS, PLATFORMS, FEATURES, freeWords, query, links, rank, hoursOf, mailDraft, isEmail, isHttps };
+  // 승인된 접수 패킷을 메일 앱 초안으로. 본문에 https 링크가 없으면 포폴 링크를 붙이고, 그래도 없으면 만들지 않습니다.
+  function packetMail(packet, portfolio = []) {
+    if (!packet || packet.method !== 'email' || !isEmail(packet.to)) throw new Error('이메일 접수 패킷이 아니에요.');
+    let body = String(packet.body || '');
+    if (!/https:\/\/\S+/.test(body)) {
+      const good = portfolio.filter(l => l && isHttps(l.url)).slice(0, 5);
+      if (!good.length) throw new Error('본문에 링크가 없어요. [내 포폴 링크]를 하나 넣으면 붙여서 열어 줘요.');
+      body += `\n\n${good.map(l => `- ${l.label ? `${l.label}: ` : ''}${l.url}`).join('\n')}`;
+    }
+    const files = (packet.attachments || []).map(a => a.name).filter(Boolean);
+    if (files.length) body += `\n\n(첨부할 파일: ${files.join(', ')})`;
+    const subject = String(packet.subject || `[지원] ${[packet.company, packet.role].filter(Boolean).join(' ')}`);
+    return { subject, body, url: `mailto:${packet.to}?subject=${enc(subject)}&body=${enc(body)}` };
+  }
+
+  const api = { packetMail, CONDITIONS, PLATFORMS, FEATURES, freeWords, query, links, rank, hoursOf, mailDraft, isEmail, isHttps };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SecomFind = api;
 })(typeof window !== 'undefined' ? window : globalThis);
