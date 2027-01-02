@@ -20,7 +20,7 @@ test('plugin manifest, marketplace and MCP config are consistent and hold no sec
   assert.ok(entry, 'marketplace lists the plugin');
   assert.equal(path.resolve(ROOT, entry.source), PLUGIN);
   const mcp = readJson(path.join(PLUGIN, '.mcp.json')).mcpServers;
-  assert.deepEqual(Object.keys(mcp).sort(), ['secom', 'secom-cloud', 'secom-places', 'secom-promo']);
+  assert.deepEqual(Object.keys(mcp).sort(), ['secom', 'secom-benefits', 'secom-cloud', 'secom-places', 'secom-promo']);
   assert.match(mcp.secom.args[0], /^\$\{CLAUDE_PLUGIN_ROOT\}\//);
   assert.equal(mcp['secom-cloud'].headers.Authorization, 'Bearer ${SECOM_API_TOKEN:-}');
   for (const file of walk(PLUGIN)) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /sck_[\w-]{20,}/, `${file} has a token`);
@@ -77,6 +77,9 @@ test('Cloudflare worker: nothing opens without the key or an OAuth login', async
   assert.match(denied.headers.get('www-authenticate'), /resource_metadata="https:\/\/x\.example\/\.well-known\//);
   assert.equal((await ping(`Bearer ${'x'.repeat(40)}`)).status, 401);
   assert.equal((await ping(undefined, `/mcp/${key}`)).status, 404);
+  // 공개 지원 찾기 주소는 로그인 없이 열리지만 그 도구 하나만 보입니다.
+  const open_ = await call('/public/benefits', { method: 'POST', body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' });
+  assert.deepEqual((await open_.json()).result.tools.map((t) => t.name), ['find_benefits']);
   assert.equal((await ping(`Bearer ${key}`)).status, 200);
 
   const redirect = 'https://chatgpt.com/connector_platform_oauth_redirect';

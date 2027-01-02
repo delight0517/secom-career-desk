@@ -21,3 +21,10 @@
 ## 장소 후기 (교회·식당·수업·여행)
 
 2027-01-02 추가. 도구 `find_places`, `get_place`, `preview_review`, `add_review`. Claude Code 플러그인에는 `secom-places` 로 들어 있어 세콤 앱이 꺼져 있어도 됩니다. 웹: https://brainwire-games-edge.rogan2534.workers.dev/places/
+
+## 지원·혜택 찾기 (누구나, 2027-01-02)
+
+도구 `find_benefits`. 조건은 저장하지 않습니다.
+
+- Claude Code: `/plugin marketplace add delight0517/secom-career-desk` → `/plugin install secom-career-desk@secom`. 열쇠 없이 됩니다.
+- claude.ai·ChatGPT: 원격 서버의 `/public/benefits` 주소를 인증 없이 추가합니다. **서버를 다시 배포해야 열립니다.**

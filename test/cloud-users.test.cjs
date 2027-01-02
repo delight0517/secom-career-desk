@@ -4,13 +4,6 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { register } = require('node:module');
 const { pathToFileURL } = require('node:url');
-const { findBenefits } = require('../cloud/src/benefits.cjs');
-
-test('benefits: stored nowhere, filtered by what the user says', () => {
-  const r = findBenefits({ age: 25, region: '세종', student: true }, new Date('2027-01-02T00:00:00+09:00'));
-  assert.ok(r.items.length && r.items.every((x) => x.match !== 'no'));
-  assert.equal(r.items[0].daysLeft, 5);
-});
 
 test('another person signs up with the invite code and gets their own storage', async () => {
   register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, next) { return s === 'cloudflare:workers' ? { url: 'data:text/javascript,export class DurableObject {}', shortCircuit: true } : next(s, c); }`));

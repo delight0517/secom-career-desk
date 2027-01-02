@@ -24,6 +24,12 @@
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/server/secom-promo-mcp.cjs"
       ]
+    },
+    "secom-benefits": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/server/secom-benefits-mcp.cjs"
+      ]
     }
   }
 }

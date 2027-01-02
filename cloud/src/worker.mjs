@@ -55,7 +55,7 @@ export class SecomData extends DurableObject {
   async mcp(payload, actor = '에이전트 (세콤 MCP)') {
     if (await this.ctx.storage.get('deleted')) return { deleted: true };
     const backend = tools.createCloudBackend(this.store, this.userId, { actor });
-    const dispatcher = core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, benefits.BENEFIT_TOOL, ...shifts.SHIFT_TOOLS, ...places.PLACE_TOOLS, ...submissions.SUBMISSION_TOOLS] });
+    const dispatcher = core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, ...shifts.SHIFT_TOOLS, ...places.PLACE_TOOLS, ...benefits.BENEFIT_TOOLS, ...submissions.SUBMISSION_TOOLS] });
     // PC 세콤이 있어야 끝나는 도구는 온라인 서버에서 감춥니다(아직 PC와 동기화가 없습니다).
     if (payload?.method === 'tools/call' && DESKTOP_ONLY.includes(payload.params?.name)) {
       return { jsonrpc: '2.0', id: payload.id, error: { code: -32602, message: `Unknown tool: ${payload.params.name}` } };
@@ -70,6 +70,16 @@ export default {
   async fetch(request, env) {
     const { pathname, origin } = new URL(request.url);
     if (pathname === '/healthz') return json({ ok: true });
+    // 누구나 쓰는 지원·혜택 찾기. 개인 자료와 이어져 있지 않고 아무것도 저장하지 않습니다.
+    if (pathname === '/public/benefits') {
+      if (request.method !== 'POST') return json({ error: 'use POST' }, 405, { allow: 'POST' });
+      const body = await request.text();
+      if (body.length > 4096) return json({ error: 'body too large' }, 413);
+      let message;
+      try { message = JSON.parse(body); } catch { return json({ error: 'invalid JSON' }, 400); }
+      const reply = await benefits.createBenefitRpc()(message);
+      return reply === null ? new Response(null, { status: 202 }) : json(reply);
+    }
     // 열쇠가 없거나 짧게 설정되면 아무도 못 들어옵니다.
     if (!env.SECOM_KEY || env.SECOM_KEY.length < 32) return json({ error: 'not configured' }, 503);
     const dataFor = (who) => env.SECOM_DATA.get(env.SECOM_DATA.idFromName(who === 'owner' ? 'owner' : `user:${who}`));
