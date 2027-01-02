@@ -22,7 +22,7 @@ REFUSE = re.compile(
     r"(제안|제휴|광고|영업).{0,14}(받지\s*않|사절|거절|정중히\s*사양)|이메일\s*(주소)?\s*무단\s*수집\s*(거부|금지)|営業.{0,10}お断り")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 FREE_DOMAINS = {"naver.com", "gmail.com", "daum.net", "hanmail.net", "kakao.com", "nate.com", "outlook.com"}
-OUT_FIELDS = ["name", "category", "official_url", "contact", "invite_status", "invite_quote", "checked_on", "hook", "fit"]
+OUT_FIELDS = ["name", "category", "official_url", "demo", "contact", "invite_status", "invite_quote", "checked_on", "hook", "fit"]
 
 
 def read_csv(path):
@@ -213,6 +213,11 @@ def address_problem(contact, blocked, checked):
     return ""
 
 
+def fitted(template, row):
+    """받는 곳 전용 데모(candidates의 demo 칸)가 있으면 업종 기본 데모 대신 쓴다."""
+    return {**template, "demo": row["demo"]} if row.get("demo") else template
+
+
 def localized(template, lang):
     """받는 곳 언어의 (체험 링크, 제목, 본문). 없으면 (None, 고쳐야 할 이유)."""
     if lang in ("", "ko"):
@@ -286,13 +291,14 @@ def build(args):
             reason = "이미 연락했거나 중복"
         elif r.get("category") not in templates:
             reason = "맞는 제안이 없는 업종"
-        elif not templates[r["category"]].get("demo"):
-            reason = "체험 링크 없음"
-        elif localized(templates[r["category"]], lang)[1]:
-            reason = localized(templates[r["category"]], lang)[1]
+        elif not fitted(templates[r["category"]], r).get("demo"):
+            reason = "맞는 데모 없음: " + templates[r["category"]].get("demo_needed", "이 업종에 맞는 체험 화면")
+            fix_first.setdefault(reason, []).append(r.get("name"))
+        elif localized(fitted(templates[r["category"]], r), lang)[1]:
+            reason = localized(fitted(templates[r["category"]], r), lang)[1]
             fix_first.setdefault(reason, []).append(r.get("name"))
         else:
-            demo = localized(templates[r["category"]], lang)[0][0]
+            demo = localized(fitted(templates[r["category"]], r), lang)[0][0]
             if demo not in checked:
                 checked[demo] = "ok" if demo in args.opened else link_status(demo)
             if checked[demo] != "ok":
@@ -308,7 +314,7 @@ def build(args):
     out.mkdir(parents=True, exist_ok=True)
     for r in ready:
         t = templates[r["category"]]
-        (link, subject, body), _ = localized(t, (r.get("lang") or "ko").lower())
+        (link, subject, body), _ = localized(fitted(t, r), (r.get("lang") or "ko").lower())
         fill = {"name": r["name"], "hook": r["hook"].rstrip(), "sender": args.sender, "url": r["official_url"], "link": link}
         r["subject"], r["body"] = subject.format(**fill), body.format(**fill)
         r["demo_url"], r["demo_check"] = link, checked[link]

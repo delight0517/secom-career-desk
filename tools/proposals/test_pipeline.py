@@ -103,6 +103,20 @@ class T(unittest.TestCase):
             finally:
                 p.link_status = lambda url: "ok"
 
+    def test_demo_fits_recipient(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            ok = {"category": "workshop", "invite_status": "ok", "invite_quote": "q", "hook": "h"}
+            p.write_csv(d / "c.csv", [{**ok, "name": "가죽", "contact": "a@a.kr"},
+                                      {**ok, "name": "전용", "contact": "b@b.kr", "demo": "https://x.dev/leather/"}], p.OUT_FIELDS)
+            p.write_csv(d / "l.csv", [], ["업체"])
+            p.link_status = lambda url: "ok"
+            p.main(["build", str(d / "c.csv"), "--ledger", str(d / "l.csv"), "--sender", "s", "-o", str(d / "o")])
+            rows = p.read_csv(d / "o/drafts.csv")
+            self.assertEqual([r["name"] for r in rows], ["전용"])
+            self.assertIn("https://x.dev/leather/", rows[0]["body"])
+            self.assertIn("맞는 데모 없음", (d / "o/fix_first.md").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
