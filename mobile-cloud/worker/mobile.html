@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b31">
+<title>세콤 커리어 데스크</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5fa;color:#18243a;font:16px/1.5 system-ui,-apple-system,sans-serif}header{background:#101b31;color:#fff;padding:24px 20px 28px}header small{color:#b2c7ff;letter-spacing:.12em;font-weight:700}h1{font-size:25px;margin:5px 0}h2{font-size:21px;margin:0 0 12px}h3{font-size:17px;margin:0}main{max-width:760px;margin:auto;padding:18px 16px 110px}.panel,article{background:white;border:1px solid #dce3ee;border-radius:16px;padding:16px;margin-bottom:12px}.eyebrow{font-size:13px;color:#56667e}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}button,input,textarea,select{font:inherit}button{border:0;border-radius:12px;background:#274dc5;color:white;padding:11px 15px;cursor:pointer;font-weight:650}button.secondary{background:#e8edfc;color:#2443a0}input,textarea,select{width:100%;border:1px solid #bcc8da;background:white;color:#18243a;border-radius:10px;padding:11px;margin:4px 0 12px;min-height:44px}textarea{min-height:92px;resize:vertical}label{display:block;font-weight:600;font-size:14px}nav{position:fixed;bottom:0;left:0;right:0;background:white;border-top:1px solid #dce3ee;padding:8px 8px calc(8px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:3px;z-index:2}nav button{background:transparent;color:#536079;font-size:13px;flex:1;max-width:120px;padding:9px 3px}nav button[aria-current=page]{background:#e5ebff;color:#2041b1}#notice{white-space:pre-wrap;color:#2549ac;min-height:24px}article p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}a{color:#2449bb;overflow-wrap:anywhere}.tag{border-radius:20px;background:#e7edff;color:#2544a4;padding:3px 9px;font-size:13px} [hidden]{display:none!important}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.muted{color:#536079} @media(min-width:650px){header{padding-left:max(20px,calc((100vw - 728px)/2))}}
+</style></head><body>
+<header><small>SECOM CAREER DESK</small><h1>세콤 커리어 데스크</h1><div>알바와 취업 준비를 한곳에서</div></header>
+<main>
+<section class="panel"><label for="query">전체 기록 검색</label><div class="row"><input id="query" placeholder="회사, 직무, 포트폴리오" style="flex:1;min-width:140px;margin:0"><button id="search">검색</button></div></section>
+<div id="notice" role="status" aria-live="polite"></div>
+<section id="editor" class="panel" hidden><h2 id="editTitle"></h2><form id="editForm"><div id="editFields"></div><div class="row"><button type="submit">저장</button><button type="button" id="cancel" class="secondary">닫기</button></div></form></section>
+<section id="content"></section>
+</main>
+<nav aria-label="메뉴" id="nav"></nav>
+<script>
+const tabs=[['home','홈'],['application','지원'],['shift','근무'],['portfolio','포트폴리오'],['settings','설정']];
+const labels={application:'지원 기록',shift:'근무 기록',portfolio:'포트폴리오',settings:'설정'};
+const schema={
+application:[['company','회사·가게','text'],['role','직무','text'],['status','상태',['관심','지원 준비','지원 완료','면접','합격','불합격','포기']],['deadline','마감일','date'],['url','공고 링크','url'],['notes','메모','textarea']],
+shift:[['company','가게','text'],['date','날짜','date'],['start','시작','time'],['end','종료','time'],['breakMinutes','무급 휴게 분','number'],['hourlyWage','시급 원','number'],['state','상태',['예정','근무함','취소']],['notes','메모','textarea']],
+portfolio:[['title','제목','text'],['content','내용','textarea'],['url','작품 링크','url']],
+settings:[['targetRole','목표 직무','text'],['availability','일할 수 있는 시간','textarea'],['weeklyGoal','주간 목표','textarea']]};
+let current='home',editKind='',editId='';
+const el=id=>document.getElementById(id);
+function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
+function notice(s){el('notice').textContent=s||''}
+async function call(name,args={}){const r=await fetch('/api',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,arguments:args})});const j=await r.json();if(!r.ok)throw Error(j.error||'요청 실패');return j}
+function button(text,fn,secondary=false){const b=node('button',text,secondary?'secondary':'');b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(e=>notice(e.message));return b}
+function closeEditor(){el('editor').hidden=true;editKind='';editId=''}
+function edit(kind,record={}){editKind=kind;editId=record.id||'';el('editTitle').textContent=labels[kind]+(editId?' 수정':' 작성');const box=el('editFields');box.replaceChildren();
+for(const [key,label,type] of schema[kind]){const l=node('label',label);const f=node(Array.isArray(type)?'select':type==='textarea'?'textarea':'input');f.name=key;if(Array.isArray(type)){for(const v of type){const o=node('option',v);o.value=v;f.append(o)}}else if(type!=='textarea'){f.type=type;if(type==='number'){f.min='0';f.step='1'}}f.value=record[key]??'';l.append(f);box.append(l)}
+el('editor').hidden=false;el('editor').scrollIntoView({behavior:'smooth'});}
+el('cancel').onclick=closeEditor;
+el('editForm').onsubmit=async e=>{e.preventDefault();const args={};for(const [k,v] of new FormData(e.target)){const t=schema[editKind].find(f=>f[0]===k)[2];if(v===''&&t==='number')continue;if(v===''&&((editKind==='application'&&['company','role'].includes(k))||(editKind==='shift'&&['company','date','start','end'].includes(k))||(editKind==='portfolio'&&k==='title')))continue;args[k]=t==='number'?Number(v):v}if(editId&&editKind!=='settings')args.id=editId;try{await call({application:'save_application',shift:'save_shift',portfolio:'save_portfolio',settings:'save_settings'}[editKind],args);closeEditor();notice('저장했어요.');await render()}catch(err){notice(err.message)}};
+function nav(){el('nav').replaceChildren();for(const [key,label] of tabs){const b=button(label,()=>go(key),true);if(key===current)b.setAttribute('aria-current','page');el('nav').append(b)}}
+async function go(key){current=key;closeEditor();notice('');await render()}
+function card(kind,r){const a=node('article');a.append(node('h3',r.title||r.company||labels[kind]));if(r.status||r.state)a.append(node('span',r.status||r.state,'tag'));const detail=kind==='application'?[r.role,r.deadline&&'마감 '+r.deadline]:kind==='shift'?[r.date,r.start&&r.start+' ~ '+r.end,r.hourlyWage!=null&&'시급 '+r.hourlyWage.toLocaleString()+'원']:kind==='portfolio'?[r.content]:[r.targetRole,r.availability,r.weeklyGoal];a.append(node('p',detail.filter(Boolean).join(' · '),'muted'));if(r.notes)a.append(node('p',r.notes));if(r.url&&(r.url.startsWith("https://")||r.url.startsWith("http://"))){const link=node('a','링크 열기');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';a.append(link)}a.append(button('수정',()=>edit(kind,r),true));return a}
+async function render(){nav();const c=el('content');c.replaceChildren();const q=el('query').value.trim();
+if(current==='home'){const data=await call('search_records',q?{query:q}:{});const p=node('div',undefined,'panel');p.append(node('h2',q?'검색 결과':'내 커리어 현황'));for(const k of ['application','shift','portfolio'])p.append(button(labels[k]+' '+data.records[k].length+'건',()=>go(k),true));p.append(node('p','표시된 수는 검색 결과 최대 50건 기준입니다.','eyebrow'));c.append(p);
+if(!q){const find=node('div',undefined,'panel');find.append(node('h2','채용 사이트 검색'));const role=node('input');role.placeholder='직무 또는 키워드';const region=node('input');region.placeholder='지역 (선택)';const links=node('div');find.append(role,region,button('검색 링크 만들기',async()=>{if(!role.value.trim())throw Error('검색어를 입력해 주세요.');const result=await call('job_search_links',{query:role.value.trim(),region:region.value.trim()});links.replaceChildren();for(const item of result.links){const line=node('p');const a=node('a',item.name);a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';line.append(a);links.append(line)}links.append(node('p',result.note,'eyebrow'))},true),links);c.append(find)}
+if(q)for(const k of Object.keys(data.records))if(k!=='settings')for(const r of data.records[k])c.append(card(k,r));return}
+if(current==='settings'){const s=await call('get_settings');const p=node('div',undefined,'panel');p.append(node('h2','내 설정'),node('p',[s.settings.targetRole,s.settings.availability,s.settings.weeklyGoal].filter(Boolean).join('\n')||'아직 설정이 없어요.'));p.append(button('설정 수정',()=>edit('settings',s.settings)));c.append(p);return}
+const p=node('div',undefined,'panel');p.append(node('h2',labels[current]),button('새로 추가',()=>edit(current)));c.append(p);
+if(current==='shift'){const month=node('input');month.type='month';month.value=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit'}).format(new Date());month.value=month.value.slice(0,7);const out=node('p');p.append(month,button('예상 알바비',async()=>{const a=await call('estimate_pay',{month:month.value});out.textContent='근무함 '+a.worked.toLocaleString()+'원 · 예정 포함 '+a.total.toLocaleString()+'원. '+a.note+(a.missingWage.length?' 시급 미입력 '+a.missingWage.length+'건':'')},true),out)}
+const data=await call('search_records',{kind:current});const rows=data.records[current];if(!rows.length)c.append(node('p','아직 저장된 기록이 없어요.','muted'));for(const r of rows)c.append(card(current,r));
+}
+el('search').onclick=()=>go('home').catch(e=>notice(e.message));el('query').addEventListener('keydown',e=>{if(e.key==='Enter')el('search').click()});
+render().catch(e=>notice(e.message));
+</script></body></html>
