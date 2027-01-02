@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<meta name="theme-color" content="#2f62d9">
+<title>세콤 · 내 혜택</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#1c2536;--sub:#66738a;--line:#e1e6f0;--blue:#2f62d9;--ok:#127a5b;--oksoft:#e2f4ec;--warn:#8a5a00;--warnsoft:#fff2d6;--bad:#b23a48}
+@media(prefers-color-scheme:dark){:root{--bg:#10141d;--card:#1a2030;--ink:#eef1f8;--sub:#9aa6bd;--line:#2c3447;--blue:#7ba2ff;--ok:#5fd3a8;--oksoft:#143428;--warn:#f0c468;--warnsoft:#392c10;--bad:#ff8c98}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px)}
+h1{font-size:23px;margin:6px 0}p{margin:6px 0}a{color:var(--blue)}.sub{color:var(--sub);font-size:14px}
+.card{display:block;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}.dim{opacity:.6}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.tag{font-size:12px;border-radius:6px;padding:1px 7px;font-weight:700;border:1px solid var(--line)}
+.ok{background:var(--oksoft);color:var(--ok)}.warn{background:var(--warnsoft);color:var(--warn)}.bad{background:var(--bad);color:var(--bg)}
+summary{cursor:pointer;min-height:32px}ul{margin:4px 0;padding-left:18px;font-size:14px}
+input,select,button{font:inherit;width:100%;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card);color:var(--ink);margin:4px 0 10px}
+label{font-size:14px;font-weight:700;display:block}button.pri{background:var(--blue);border-color:var(--blue);color:var(--bg);font-weight:700}
+</style></head><body>
+<main id="view"></main>
+<script src="benefits-core.js"></script><script src="benefits.js"></script>
+</body></html>
