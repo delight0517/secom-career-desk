@@ -13,6 +13,12 @@
         "Authorization": "Bearer ${SECOM_API_TOKEN:-}"
       }
     },
+    "secom-places": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/server/secom-places-mcp.cjs"
+      ]
+    },
     "secom-promo": {
       "command": "node",
       "args": [
