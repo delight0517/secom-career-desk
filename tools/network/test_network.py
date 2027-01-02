@@ -28,6 +28,11 @@ class T(unittest.TestCase):
         r = {"contacts": [{"name": x, "email": f"{x}@q.kr", "status": "bounced", "signals": ["주소 없음 반송"]} for x in "ab"]}
         self.assertEqual(n.patterns(n.build(r))[0]["count"], 2)
 
+    def test_update_keeps_bounce(self):
+        r = {"contacts": [{"name": "가", "email": "a@x.kr", "status": "bounced"}, {"name": "나", "email": "b@x.kr", "status": "sent"}]}
+        n.update(r, [{"email": "A@x.kr", "status": "replied"}, {"email": "b@x.kr", "status": "request", "signals": ["시안 요청"]}])
+        self.assertEqual([c["status"] for c in r["contacts"]], ["bounced", "request"])
+
     def test_render_escapes(self):
         self.assertNotIn("<s>", n.render(n.build(R)))
 
