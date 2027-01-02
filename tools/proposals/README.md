@@ -24,3 +24,8 @@
 
 ## 어디에 먼저 알릴지 고르기 (rank.py)
 `python rank.py --budget 20` 은 `audiences.csv`의 나라·대상·방법을 점수순으로 보여 주고 이번 횟수를 나눕니다(70%는 상위 3곳, 30%는 덜 해 본 곳). 한 주 뒤 `id,tried,success` 줄을 `results.csv`에 적고 `--results results.csv`를 주면 반응률이 실제 값으로 바뀝니다. success는 답장이나 가입처럼 상대가 반응한 수입니다. 새 후보는 줄을 더하면 됩니다. 맞음·닿는 수·처음 반응률은 추정값입니다. 보내기 전 확인(주소, 링크, 거절 문구)은 위 pipeline.py가 합니다.
+
+## 세콤에서 보내기 (bridge.py)
+1. AIEB 후보를 `python pipeline.py build verified.csv --templates templates_aieb.json …`로 초안을 만듭니다.
+2. 세콤이 켜지는 PC에서 `python bridge.py queue batch/drafts.csv` → 세콤 업무 대기에 '승인 대기'로 올라옵니다. 받는 주소와 글을 보고 승인한 뒤, 열린 메일 화면에서 사람이 보내기를 누릅니다.
+3. 한 주 뒤 `python bridge.py results <세콤 사용자 폴더>/secom-promo-queue.json --replies replies.csv --block block.csv` → `rank.py --results results.csv`.
