@@ -1,1 +1,1 @@
-{"name":"세콤 알바","short_name":"세콤 알바","lang":"ko","start_url":"./","scope":"./","display":"standalone","background_color":"#f4f6fb","theme_color":"#2f62d9","icons":[{"src":"icon.png","sizes":"any","type":"image/png"}]}
+{"name":"세콤 알바","short_name":"세콤 알바","description":"알바 공고를 모아 내 시간표와 겹치는지 보고 지원 상태를 관리해요. 기록은 이 기기에만 저장돼요. Track part-time job applications and schedule clashes.","lang":"ko","start_url":"./","scope":"./","display":"standalone","background_color":"#f4f6fb","theme_color":"#2f62d9","icons":[{"src":"icon.png","sizes":"any","type":"image/png"}]}
