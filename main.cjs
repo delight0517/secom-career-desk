@@ -542,7 +542,7 @@ async function startAgentBridge() {
 }
 /* SECOM_MCP_BEGIN: Claude/MCP control endpoint (loopback only, token in userData/secom-mcp.json) */
 let secomMcpHandle = null;
-const SECOM_MCP_MAIN_TOOLS = new Set(['list_library', 'read_library_item', 'save_library_document']);
+const SECOM_MCP_MAIN_TOOLS = new Set(['list_library', 'read_library_item', 'save_library_document', 'create_youtube_storyboard']);
 const SECOM_MCP_WRITE_TOOLS = new Set(['upsert_application', 'append_profile_note', 'add_task', 'update_task']);
 const SECOM_MCP_INBOX_NOTE = 'Claude가 세콤 MCP로 저장한 문서';
 async function secomMcpRenderer(name, args) {
@@ -576,6 +576,11 @@ async function secomMcpSaveLibraryDocument({ name, content, category }) {
   return { saved: true, item: publicCareerLibraryItem(item), folder: CATEGORIES[chosen].folder, fileName: path.basename(target) };
 }
 async function secomMcpMainTool(name, args) {
+  if (name === 'create_youtube_storyboard') {
+    const core = require('./renderer/creator-core.js');
+    const feedback = String(args.feedback || '').slice(0, 1000);
+    return core.plan(args, feedback ? [{ text: feedback, keys: core.classify(feedback) }] : []);
+  }
   if (name === 'list_library') {
     const query = String(args.query || '').trim().toLowerCase();
     const all = [...careerLibraryItems.values()].map(publicCareerLibraryItem)
