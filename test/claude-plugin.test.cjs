@@ -58,24 +58,55 @@ test('cloud server: every MCP request needs an mcp-scoped Bearer token', async (
   } finally { await new Promise((r) => server.close(r)); }
 });
 
-test('Cloudflare worker: header token for Claude, path key for ChatGPT, nothing else', async () => {
-  // Node에는 cloudflare:workers와 timingSafeEqual이 없어 시험용으로만 채웁니다.
+test('Cloudflare worker: nothing opens without the key or an OAuth login', async () => {
+  // Node에는 cloudflare:workers가 없어 시험용으로만 채웁니다.
   register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, next) { return s === 'cloudflare:workers' ? { url: 'data:text/javascript,export class DurableObject {}', shortCircuit: true } : next(s, c); }`));
-  if (!crypto.subtle.timingSafeEqual) crypto.subtle.timingSafeEqual = (a, b) => a.length === b.length && require('node:crypto').timingSafeEqual(a, b);
   const worker = (await import(pathToFileURL(path.join(ROOT, 'cloud', 'src', 'worker.mjs')).href)).default;
   const key = 'k'.repeat(40);
-  const calls = [];
-  const env = { SECOM_KEY: key, SECOM_DATA: { idFromName: () => 'owner', get: () => ({ mcp: async (payload, actor) => { calls.push(actor); return { jsonrpc: '2.0', id: payload.id, result: {} }; } }) } };
-  const req = (p, auth) => worker.fetch(new Request(`https://x.example${p}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(auth ? { authorization: auth } : {}) }, body: '{"jsonrpc":"2.0","id":1,"method":"ping"}' }), env);
-  assert.equal((await req('/mcp')).status, 401);
-  assert.equal((await req('/mcp', 'Bearer ')).status, 401);
-  assert.equal((await req('/mcp', `Bearer ${'x'.repeat(40)}`)).status, 401);
-  assert.equal((await req(`/mcp/${'x'.repeat(40)}`)).status, 404);
-  assert.equal((await req('/other', `Bearer ${key}`)).status, 404);
-  assert.equal((await req('/mcp', `Bearer ${key}`)).status, 200);
-  assert.equal((await req(`/mcp/${key}`)).status, 200);
-  assert.deepEqual(calls, ['Claude (세콤 플러그인)', 'ChatGPT (세콤 MCP)']);
-  assert.equal((await worker.fetch(new Request('https://x.example/mcp', { method: 'POST', headers: { authorization: `Bearer ${key}` } }), { ...env, SECOM_KEY: 'short' })).status, 401);
+  const used = new Set();
+  const env = { SECOM_KEY: key, SECOM_DATA: { idFromName: () => 'owner', get: () => ({
+    mcp: async (payload) => ({ jsonrpc: '2.0', id: payload.id, result: {} }),
+    useOnce: async (id) => !used.has(id) && Boolean(used.add(id)),
+  }) } };
+  const base = 'https://x.example';
+  const call = (p, init = {}) => worker.fetch(new Request(`${base}${p}`, init), env);
+  const ping = (auth, p = '/mcp') => call(p, { method: 'POST', headers: { 'content-type': 'application/json', ...(auth ? { authorization: auth } : {}) }, body: '{"jsonrpc":"2.0","id":1,"method":"ping"}' });
+
+  const denied = await ping();
+  assert.equal(denied.status, 401);
+  assert.match(denied.headers.get('www-authenticate'), /resource_metadata="https:\/\/x\.example\/\.well-known\//);
+  assert.equal((await ping(`Bearer ${'x'.repeat(40)}`)).status, 401);
+  assert.equal((await ping(undefined, `/mcp/${key}`)).status, 404);
+  assert.equal((await ping(`Bearer ${key}`)).status, 200);
+
+  const redirect = 'https://chatgpt.com/connector_platform_oauth_redirect';
+  const register_ = (uri) => call('/oauth/register', { method: 'POST', body: JSON.stringify({ redirect_uris: [uri] }) });
+  assert.equal((await register_('https://evil.example/cb')).status, 400);
+  assert.equal((await register_('http://chatgpt.com/cb')).status, 400);
+  const { client_id } = await (await register_(redirect)).json();
+  const verifier = 'v'.repeat(64);
+  const challenge = require('node:crypto').createHash('sha256').update(verifier).digest('base64url');
+  const ask = { response_type: 'code', client_id, redirect_uri: redirect, state: 's1', code_challenge: challenge, code_challenge_method: 'S256', resource: `${base}/mcp` };
+  assert.equal((await call(`/oauth/authorize?${new URLSearchParams(ask)}`)).status, 200);
+  assert.equal((await call(`/oauth/authorize?${new URLSearchParams({ ...ask, redirect_uri: 'https://claude.ai/other' })}`)).status, 400);
+  const submit = (secom_key) => call('/oauth/authorize', { method: 'POST', body: new URLSearchParams({ ...ask, secom_key }).toString() });
+  assert.equal((await submit('wrong')).status, 401);
+  const back = new URL((await submit(key)).headers.get('location'));
+  assert.equal(back.searchParams.get('state'), 's1');
+  assert.equal(back.searchParams.get('iss'), base);
+  const token = (params) => call('/oauth/token', { method: 'POST', body: new URLSearchParams({ client_id, ...params }).toString() });
+  const grant = { grant_type: 'authorization_code', code: back.searchParams.get('code'), redirect_uri: redirect };
+  assert.equal((await token({ ...grant, code_verifier: 'wrong' })).status, 400);
+  const got = await (await token({ ...grant, code_verifier: verifier })).json();
+  assert.equal((await token({ ...grant, code_verifier: verifier })).status, 400, 'a code works once');
+  assert.equal((await ping(`Bearer ${got.access_token}`)).status, 200);
+  assert.equal((await ping(`Bearer ${got.refresh_token}`)).status, 401);
+  assert.equal((await ping(`Bearer ${client_id}`)).status, 401);
+  assert.equal((await token({ grant_type: 'refresh_token', refresh_token: got.refresh_token })).status, 200);
+  env.SECOM_KEY = 'n'.repeat(40);
+  assert.equal((await ping(`Bearer ${got.access_token}`)).status, 401, 'changing the key signs everything out');
+  env.SECOM_KEY = 'short';
+  assert.equal((await ping(`Bearer short`)).status, 503);
 });
 
 function walk(dir) {
