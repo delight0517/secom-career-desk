@@ -9,6 +9,7 @@ import alba from './alba.cjs';
 import shifts from './shifts.cjs';
 import submissions from './submissions.cjs';
 import places from './places.cjs';
+import benefits from './benefits.cjs';
 import { handleOAuth, open, keyMatches } from './oauth.mjs';
 
 const MAX_BODY = 512 * 1024;
@@ -45,7 +46,7 @@ export class SecomData extends DurableObject {
   }
   async mcp(payload, actor = '에이전트 (세콤 MCP)') {
     const backend = tools.createCloudBackend(this.store, this.userId, { actor });
-    return core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, ...shifts.SHIFT_TOOLS, ...places.PLACE_TOOLS, ...submissions.SUBMISSION_TOOLS] }).handle(payload);
+    return core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, ...shifts.SHIFT_TOOLS, ...places.PLACE_TOOLS, ...benefits.BENEFIT_TOOLS, ...submissions.SUBMISSION_TOOLS] }).handle(payload);
   }
 }
 
@@ -53,6 +54,16 @@ export default {
   async fetch(request, env) {
     const { pathname, origin } = new URL(request.url);
     if (pathname === '/healthz') return json({ ok: true });
+    // 누구나 쓰는 지원·혜택 찾기. 개인 자료와 이어져 있지 않고 아무것도 저장하지 않습니다.
+    if (pathname === '/public/benefits') {
+      if (request.method !== 'POST') return json({ error: 'use POST' }, 405, { allow: 'POST' });
+      const body = await request.text();
+      if (body.length > 4096) return json({ error: 'body too large' }, 413);
+      let message;
+      try { message = JSON.parse(body); } catch { return json({ error: 'invalid JSON' }, 400); }
+      const reply = await benefits.createBenefitRpc()(message);
+      return reply === null ? new Response(null, { status: 202 }) : json(reply);
+    }
     // 열쇠가 없거나 짧게 설정되면 아무도 못 들어옵니다.
     if (!env.SECOM_KEY || env.SECOM_KEY.length < 32) return json({ error: 'not configured' }, 503);
     const data = () => env.SECOM_DATA.get(env.SECOM_DATA.idFromName('owner'));

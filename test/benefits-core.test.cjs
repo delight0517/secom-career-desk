@@ -11,6 +11,14 @@ test('matches by filled conditions and says unknown when missing', () => {
   assert.strictEqual(match(p, { housing: '전세' }), 'no');
 });
 
+test('birth year checks both possible ages', () => {
+  const now = new Date('2027-01-02T00:00:00Z');
+  const p = { need: { ageMin: 19, ageMax: 26 } };
+  assert.strictEqual(match(p, { birthYear: 2002 }, now), 'yes');
+  assert.strictEqual(match(p, { birthYear: 2000 }, now), 'unknown');
+  assert.strictEqual(match(p, { birthYear: 1990 }, now), 'no');
+});
+
 test('counts days in Korea time and closes after the deadline', () => {
   const p = { until: '2027-01-07T18:00:00+09:00' };
   assert.strictEqual(daysLeft(p, new Date('2027-01-02T19:00:00+09:00')), 5);

@@ -30,7 +30,7 @@
     view.innerHTML = `<p><a href="./">← 세콤</a></p><h1>내 혜택</h1>
       <p class="sub">${esc(data.updated)}에 확인한 목록이에요. 신청은 각 공식 사이트에서 직접 해요.</p>
       <details class="card"${filled ? '' : ' open'}><summary><b>내 조건</b> <span class="sub">이 기기에만 저장돼요</span></summary>
-        <label for="age">만 나이</label><input id="age" inputmode="numeric" maxlength="3" value="${esc(profile.age ?? '')}">
+        <label for="birthYear">태어난 해</label><input id="birthYear" inputmode="numeric" maxlength="4" placeholder="예: 2003" value="${esc(profile.birthYear ?? '')}">
         ${select('region', '사는 지역', [['세종', '세종'], ['기타', '그 밖의 지역']], profile.region)}
         ${select('housing', '집 형태', [['월세', '월세'], ['반전세', '반전세'], ['전세', '전세'], ['기숙사', '기숙사'], ['부모 집', '부모와 함께']], profile.housing)}
         ${select('student', '대학생인가요', YES, profile.student)}
@@ -40,8 +40,8 @@
       ${rows.map(card).join('')}`;
     view.querySelector('#save').onclick = () => {
       const next = {};
-      const age = parseInt(view.querySelector('#age').value, 10);
-      if (age > 0 && age < 120) next.age = age;
+      const birthYear = parseInt(view.querySelector('#birthYear').value, 10);
+      if (birthYear > 1900 && birthYear <= new Date().getFullYear()) next.birthYear = birthYear;
       for (const id of ['region', 'housing']) { const v = view.querySelector('#' + id).value; if (v) next[id] = v; }
       for (const id of ['student', 'apart', 'noHome']) { const v = view.querySelector('#' + id).value; if (v) next[id] = v === 'true'; }
       profile = next;
