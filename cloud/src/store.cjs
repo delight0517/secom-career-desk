@@ -3,7 +3,7 @@
 // scoped by user_id so one account can never read another's data.
 const crypto = require('node:crypto');
 
-const KINDS = ['application', 'workspace', 'task', 'profile', 'library', 'shift', 'availability'];
+const KINDS = ['application', 'workspace', 'task', 'profile', 'library', 'shift', 'availability', 'submission'];
 const SCOPES = ['sync', 'mcp', 'all'];
 const MAX_DATA_BYTES = 256 * 1024;
 
