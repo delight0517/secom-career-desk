@@ -15,3 +15,7 @@
 - 계정 요금제에 따라 ChatGPT·claude.ai에서 커스텀 MCP 추가가 안 보일 수 있습니다.
 - 원격 서버의 자료는 데스크톱 세콤 자료와 아직 자동으로 맞춰지지 않습니다.
 - 끊으려면 `secom-connect.txt`를 지우고 다시 배포합니다(열쇠가 바뀌면 모든 연결이 끊깁니다).
+
+## 장소 후기 (교회·식당·수업·여행)
+
+2027-01-02 추가. 도구 `find_places`, `get_place`, `preview_review`, `add_review`. Claude Code 플러그인에는 `secom-places` 로 들어 있어 세콤 앱이 꺼져 있어도 됩니다. 웹: https://brainwire-games-edge.rogan2534.workers.dev/places/
