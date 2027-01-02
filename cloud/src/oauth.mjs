@@ -1,6 +1,7 @@
 // 혼자 쓰는 세콤의 로그인(OAuth 2.1 + PKCE). ChatGPT·claude.ai처럼 토큰을 직접 못 넣는 곳에서 씁니다.
 // 저장하는 계정은 없습니다: 로그인 화면에 SECOM_KEY를 넣으면, 그 열쇠로 서명한 토큰을 줍니다.
 // SECOM_KEY를 바꾸면 지금까지 준 토큰이 모두 끊깁니다.
+import { identify } from './users.mjs';
 const HOSTS = ['chatgpt.com', 'chat.openai.com', 'claude.ai', 'claude.com'];
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 const CODE_SEC = 300;
@@ -27,7 +28,6 @@ export async function open(env, token, type) {
     return data.t === type && (!data.exp || data.exp > now()) ? data : null;
   } catch { return null; }
 }
-export const keyMatches = async (env, given) => (await sha(String(given))) === (await sha(env.SECOM_KEY));
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
@@ -45,12 +45,13 @@ function allowedRedirect(env, uri) {
 const escape = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const FIELDS = ['response_type', 'client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'resource', 'scope'];
 
-function loginPage(params, wrong) {
+function loginPage(params, wrong, signup) {
   const hidden = FIELDS.filter((f) => params.get(f) !== null).map((f) => `<input type="hidden" name="${f}" value="${escape(params.get(f))}">`).join('');
   const html = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>세콤 연결</title>
 <style>body{font-family:system-ui;max-width:24rem;margin:3rem auto;padding:0 1rem}input[type=password],button{width:100%;box-sizing:border-box;padding:.8rem;font-size:1rem;margin-top:.5rem}</style>
 <h1>세콤 연결</h1><p><b>${escape(new URL(params.get('redirect_uri')).host)}</b> 에서 세콤 자료를 읽고 쓰려고 해요.</p>
 <p>내가 방금 연결을 누른 게 아니면 이 창을 닫으세요.</p>${wrong ? '<p style="color:#b00">열쇠가 맞지 않아요.</p>' : ''}
+${signup ? '<p>열쇠가 없으면 <a href="/signup" target="_blank" rel="noopener">새로 만들기</a></p>' : ''}
 <form method="post" action="/oauth/authorize">${hidden}<label>세콤 열쇠<input type="password" name="secom_key" required autocomplete="off"></label><button>연결하기</button></form>`;
   return new Response(html, { status: wrong ? 401 : 200, headers: {
     'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
@@ -93,10 +94,11 @@ export async function handleOAuth(request, env, useOnce) {
     if (!client || !client.uris.includes(redirect) || !allowedRedirect(env, redirect)) return fail('invalid_request', 'unknown client or redirect_uri');
     if (params.get('response_type') !== 'code' || params.get('code_challenge_method') !== 'S256' || !params.get('code_challenge')) return fail('invalid_request', 'PKCE S256 authorization code is required');
     if (params.get('resource') && params.get('resource').replace(/\/$/, '') !== resource) return fail('invalid_target', 'unknown resource');
-    if (method === 'GET') return loginPage(params, false);
-    if (!await keyMatches(env, params.get('secom_key') || '')) return loginPage(params, true);
+    if (method === 'GET') return loginPage(params, false, Boolean(env.SECOM_USER_SECRET && env.SECOM_SIGNUP));
+    const who = await identify(env, params.get('secom_key') || '');
+    if (!who) return loginPage(params, true, Boolean(env.SECOM_USER_SECRET && env.SECOM_SIGNUP));
     const back = new URL(redirect);
-    back.searchParams.set('code', await sign(env, { t: 'code', id: crypto.randomUUID(), c: await sha(params.get('client_id')), r: redirect, p: params.get('code_challenge'), exp: now() + CODE_SEC }));
+    back.searchParams.set('code', await sign(env, { t: 'code', u: who, id: crypto.randomUUID(), c: await sha(params.get('client_id')), r: redirect, p: params.get('code_challenge'), exp: now() + CODE_SEC }));
     if (params.get('state') !== null) back.searchParams.set('state', params.get('state'));
     back.searchParams.set('iss', origin);
     return new Response(null, { status: 302, headers: { location: back.href, 'cache-control': 'no-store' } });
@@ -107,18 +109,21 @@ export async function handleOAuth(request, env, useOnce) {
     const clientId = params.get('client_id');
     if (!await open(env, clientId, 'client')) return fail('invalid_client', 'unknown client', 401);
     const client = await sha(clientId);
+    let who;
     if (params.get('grant_type') === 'authorization_code') {
       const code = await open(env, params.get('code'), 'code');
       if (!code || code.c !== client || code.r !== params.get('redirect_uri')
         || code.p !== await sha(params.get('code_verifier') || '') || !await useOnce(code.id, code.exp)) return fail('invalid_grant', 'code is not valid');
+      who = code.u;
     } else if (params.get('grant_type') === 'refresh_token') {
       const refresh = await open(env, params.get('refresh_token'), 'refresh');
       if (!refresh || refresh.c !== client) return fail('invalid_grant', 'refresh token is not valid');
+      who = refresh.u;
     } else return fail('unsupported_grant_type', 'unsupported grant_type');
     return json({
       token_type: 'Bearer', expires_in: ACCESS_SEC,
-      access_token: await sign(env, { t: 'access', aud: resource, exp: now() + ACCESS_SEC }),
-      refresh_token: await sign(env, { t: 'refresh', c: client, exp: now() + REFRESH_SEC }),
+      access_token: await sign(env, { t: 'access', u: who, aud: resource, exp: now() + ACCESS_SEC }),
+      refresh_token: await sign(env, { t: 'refresh', u: who, c: client, exp: now() + REFRESH_SEC }),
     });
   }
   return json({ error: 'not found' }, 404);
