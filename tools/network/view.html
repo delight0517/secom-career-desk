@@ -1,0 +1,47 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>인연 지도</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1c1a;--mute:#6b6760;--card:#fff;--line:#e2ded5;--warm:#d9622b;--cold:#8a93a6;--off:#c9c4ba;--hub:#3f7d6b}
+@media(prefers-color-scheme:dark){:root{--bg:#161513;--fg:#eeebe4;--mute:#a19c92;--card:#201e1b;--line:#34312c;--off:#4a463f}}
+:root[data-theme="dark"]{--bg:#161513;--fg:#eeebe4;--mute:#a19c92;--card:#201e1b;--line:#34312c;--off:#4a463f}
+:root[data-theme="light"]{--bg:#fbfaf7;--fg:#1d1c1a;--mute:#6b6760;--card:#fff;--line:#e2ded5;--off:#c9c4ba}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:16px}h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:20px 0 8px}
+p{margin:4px 0;color:var(--mute)}svg{width:100%;height:auto;touch-action:manipulation}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.card b{display:block}.card small{color:var(--mute);display:block}
+button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 12px;margin:0 4px 6px 0}
+button[aria-pressed="true"]{border-color:var(--warm);color:var(--warm)}
+</style>
+<main><h1>인연 지도</h1><p id="sum"></p>
+<div id="tabs"></div><svg id="g" viewBox="0 0 600 600" role="img" aria-label="연결 지도"></svg>
+<p>주황: 답한 곳 · 회색: 답 기다림 · 옅음: 연락 안 함 · 초록: 분야·지역·목록. 선은 같은 묶음이라는 뜻이고, 서로 아는 사이라는 뜻은 아닙니다.</p>
+<div id="pick" aria-live="polite"></div><h2>한 번에 고칠 것</h2><div id="pat"></div><h2>먼저 볼 곳</h2><div id="top"></div></main>
+<script>
+const D=__DATA__,NS="http://www.w3.org/2000/svg",warm=["request","question","replied"];
+const C=D.nodes.filter(n=>n.status),O=Object.fromEntries(D.opps.map(o=>[o.name,o]));
+const g=document.getElementById("g"),pick=document.getElementById("pick");
+const el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+const div=(p,cls,parts)=>{const d=document.createElement("div");d.className=cls;for(const[t,s]of parts){const x=document.createElement(t);x.textContent=s;d.appendChild(x)}p.appendChild(d);return d};
+document.getElementById("sum").textContent=`연락 ${C.length}곳 · 답한 곳 ${C.filter(n=>warm.includes(n.status)).length} · 연락 안 하는 곳 ${C.filter(n=>n.base===null).length}`;
+function show(n){pick.textContent="";const o=O[n.name];div(pick,"card",[["b",n.name],["small",n.hubs.map(h=>h.split(":")[1]).join(" · ")],
+ ["small",o?o.why.join(" · "):n.label],["small",o?"다음: "+o.next:"추천에서 뺌"]])}
+function draw(kind){g.textContent="";
+ const hubs={};C.forEach(n=>{const h=n.hubs.find(x=>x.startsWith(kind+":"));(hubs[h||"기타"]??=[]).push(n)});
+ const ks=Object.keys(hubs).sort((a,b)=>hubs[b].length-hubs[a].length),total=C.length;let a=-Math.PI/2;
+ for(const k of ks){const list=hubs[k],span=2*Math.PI*list.length/total,mid=a+span/2,hx=300+130*Math.cos(mid),hy=300+130*Math.sin(mid);
+  g.appendChild(el("line",{x1:300,y1:300,x2:hx,y2:hy,stroke:"var(--line)"}));
+  list.forEach((n,i)=>{const t=a+span*(i+.5)/list.length,r=warm.includes(n.status)?205:i%2?270:245,x=300+r*Math.cos(t),y=300+r*Math.sin(t);
+   g.appendChild(el("line",{x1:hx,y1:hy,x2:x,y2:y,stroke:"var(--line)"}));
+   const c=el("circle",{cx:x,cy:y,r:warm.includes(n.status)?11:7,fill:warm.includes(n.status)?"var(--warm)":n.base===null?"var(--off)":"var(--cold)",tabindex:0,"aria-label":n.name});
+   c.onclick=()=>show(n);c.onkeydown=e=>{if(e.key==="Enter")show(n)};g.appendChild(c)});
+  g.appendChild(el("circle",{cx:hx,cy:hy,r:6,fill:"var(--hub)"}));
+  if(list.length>=4){const s=el("text",{x:hx,y:hy-10,"text-anchor":"middle",fill:"var(--fg)","font-size":14});s.textContent=k.split(":").pop()+" "+list.length;g.appendChild(s)}
+  a+=span}
+ g.appendChild(el("circle",{cx:300,cy:300,r:16,fill:"var(--fg)"}));
+ for(const b of document.querySelectorAll("#tabs button"))b.setAttribute("aria-pressed",b.dataset.k===kind)}
+for(const[k,s]of[["분야","분야별"],["지역","지역별"]]){const b=document.createElement("button");b.textContent=s;b.dataset.k=k;b.onclick=()=>draw(k);document.getElementById("tabs").appendChild(b)}
+D.opps.slice(0,10).forEach((o,i)=>div(document.getElementById("top"),"card",[["b",`${i+1}. ${o.name}`],["small",o.why.join(" · ")],["small","다음: "+o.next]]));
+D.patterns.forEach(p=>div(document.getElementById("pat"),"card",[["b",`${p.pattern} · ${p.count}곳`],["small",p.who.join(", ")],["small",p.fix_once]]));
+draw("분야");
+</script></html>
