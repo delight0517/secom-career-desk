@@ -11,6 +11,7 @@
     "build:win": "npm run build:core && electron-builder --config release/builder.cjs --win nsis --publish never",
     "build:store": "npm run build:core && node release/build-store.cjs",
     "cloud:start": "node cloud/src/server.cjs",
+    "cloud:check-mcp": "node cloud/src/check-mcp.cjs",
     "cloud:cli": "node cloud/src/cli.cjs"
   },
   "dependencies": {
