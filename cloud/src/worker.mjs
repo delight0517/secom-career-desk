@@ -43,6 +43,10 @@ export class SecomData extends DurableObject {
     sql.exec('INSERT INTO used_codes (id, exp) VALUES (?, ?)', id, exp);
     return true;
   }
+  async phone(req) {
+    try { return submissions.phoneRoute(this.store, this.userId, req); }
+    catch (e) { return { status: e.status || (/^invalid/.test(e.message) ? 400 : 500), body: { error: e.status || /^invalid/.test(e.message) ? e.message : 'internal error' } }; }
+  }
   async mcp(payload, actor = '에이전트 (세콤 MCP)') {
     const backend = tools.createCloudBackend(this.store, this.userId, { actor });
     return core.createMcpDispatcher(backend, { extraTools: [alba.ALBA_TOOL, ...shifts.SHIFT_TOOLS, ...places.PLACE_TOOLS, ...submissions.SUBMISSION_TOOLS] }).handle(payload);
@@ -58,6 +62,20 @@ export default {
     const data = () => env.SECOM_DATA.get(env.SECOM_DATA.idFromName('owner'));
     const auth = await handleOAuth(request, env, (id, exp) => data().useOnce(id, exp));
     if (auth) return auth;
+    // 폰 승인함: 폰 열쇠(SECOM_PHONE_KEY)로만. AI 열쇠·로그인으로는 승인 주소에 못 들어옵니다.
+    if (pathname.startsWith('/v1/submissions')) {
+      const allow = env.PHONE_ORIGIN || 'https://delight0517.github.io';
+      const cors = request.headers.get('origin') === allow ? { 'access-control-allow-origin': allow, vary: 'origin' } : {};
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...cors, 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'authorization, content-type', 'access-control-max-age': '600' } });
+      const h = String(request.headers.get('authorization') || '');
+      const phoneKey = env.SECOM_PHONE_KEY || '';
+      const ok = phoneKey.length >= 32 && h.startsWith('Bearer ') && await keyMatches({ SECOM_KEY: phoneKey }, h.slice(7).trim());
+      if (!ok) return json({ error: 'unauthorized' }, 401, cors);
+      let body = {};
+      if (request.method === 'POST') { const t = await request.text(); if (t.length > MAX_BODY) return json({ error: 'body too large' }, 413, cors); try { body = t ? JSON.parse(t) : {}; } catch { return json({ error: 'invalid JSON' }, 400, cors); } }
+      const r = await data().phone({ method: request.method, path: pathname, query: Object.fromEntries(new URL(request.url).searchParams), body, device: 'phone' });
+      return json(r.body, r.status, cors);
+    }
     if (pathname !== '/mcp') return json({ error: 'not found' }, 404);
     const header = String(request.headers.get('authorization') || '');
     const given = header.startsWith('Bearer ') ? header.slice(7).trim() : '';

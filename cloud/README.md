@@ -30,6 +30,8 @@ ChatGPT, claude.ai, Claude Code, Codex 연결 방법은 `docs/CONNECT.md`.
 
 에이전트는 `prepare_submission`으로 접수 패킷(이메일: 받는 주소·제목·본문·자료실 첨부, 사이트: https 지원 주소·항목별 답변)을 만들고 `list_submissions`로 볼 수만 있어요. 승인·거절 도구는 없어요.
 사용자 기기는 sync 토큰으로 `GET /v1/submissions`를 보고 `POST /v1/submissions/<id>/decision` `{"decision":"approve"|"reject"}`로 정해요. 승인한 패킷만 `submit_application` 명령으로 기기에 넘어가고, 거절하면 아무것도 넘어가지 않아요. 한 번 정하면 바꿀 수 없어요.
+승인한 뒤 폰이 메일 앱·사이트에서 보내면 `POST /v1/submissions/<id>/result` `{"result":"접수함"|"접수 실패"}`로 기록하고, 접수함이면 지원 기록이 '지원 완료'로 바뀌어요.
+Cloudflare 워커에서는 이 주소들이 폰 열쇠(`SECOM_PHONE_KEY`, `deploy.cjs`가 만들어 `~/secom-connect.txt`에 적음)로만 열리고, AI 열쇠·로그인으로는 안 열려요. 세콤 폰 웹(`PHONE_ORIGIN`, 기본 https://delight0517.github.io)에서만 브라우저로 부를 수 있어요.
 채용 사이트의 동의·서명·최종 제출은 사용자가 직접 해요. 에이전트에게는 mcp 토큰만 주세요(all 토큰은 승인 주소에도 닿아요).
 
 ## 인터넷에 올리기 (Cloudflare 무료 요금제, 혼자 쓰기)

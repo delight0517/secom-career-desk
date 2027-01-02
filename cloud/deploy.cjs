@@ -24,5 +24,9 @@ const file = path.join(os.homedir(), 'secom-connect.txt');
 const old = fs.existsSync(file) ? (fs.readFileSync(file, 'utf8').match(/^열쇠: ([\w-]{32,})$/m) || [])[1] : '';
 const key = old || crypto.randomBytes(32).toString('base64url');
 run(['secret', 'put', 'SECOM_KEY'], `${key}\n`);
-fs.writeFileSync(file, `주소: ${base}/mcp\n열쇠: ${key}\n`, { mode: 0o600 });
+// 폰 승인함 열쇠는 AI 열쇠와 따로 둡니다. AI가 스스로 승인하지 못하게요.
+const oldPhone = fs.existsSync(file) ? (fs.readFileSync(file, 'utf8').match(/^폰 열쇠: ([\w-]{32,})$/m) || [])[1] : '';
+const phoneKey = oldPhone || crypto.randomBytes(32).toString('base64url');
+run(['secret', 'put', 'SECOM_PHONE_KEY'], `${phoneKey}\n`);
+fs.writeFileSync(file, `주소: ${base}/mcp\n열쇠: ${key}\n폰 주소: ${base}\n폰 열쇠: ${phoneKey}\n(폰 열쇠는 세콤 폰 웹 [포폴·메일] 승인함에만 넣고, AI에게는 주지 마세요.)\n`, { mode: 0o600 });
 console.log(`\n주소와 열쇠를 여기에 적었어요: ${file}\n열쇠는 비밀번호예요. 채팅이나 저장소에 붙이지 마세요.`);

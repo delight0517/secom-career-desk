@@ -13,7 +13,7 @@ const { createMcpDispatcher } = require('./secom-mcp-core.cjs');
 const { createCloudBackend } = require('./tools.cjs');
 const { ALBA_TOOL } = require('./alba.cjs');
 const { SHIFT_TOOLS } = require('./shifts.cjs');
-const { SUBMISSION_TOOLS, decideSubmission } = require('./submissions.cjs');
+const { SUBMISSION_TOOLS, phoneRoute } = require('./submissions.cjs');
 const { PLACE_TOOLS } = require('./places.cjs');
 
 const MAX_BODY = 2 * 1024 * 1024;
@@ -83,15 +83,10 @@ function createServer(store, { allowedOrigins = (process.env.SECOM_ALLOWED_ORIGI
         return send(res, 200, { commands: store.listCommands(who.userId, url.searchParams.get('status') || 'pending') });
       }
       // 원서 접수 승인함: 사용자 기기(sync|all 토큰)에서만. MCP 도구에는 승인이 없습니다.
-      if (url.pathname === '/v1/submissions' && req.method === 'GET') {
-        const state = url.searchParams.get('state');
-        return send(res, 200, { items: store.list(who.userId, 'submission').map((r) => ({ id: r.id, ...r.data })).filter((x) => !state || x.state === state) });
-      }
-      const d = url.pathname.match(/^\/v1\/submissions\/(sub_[\w-]+)\/decision$/);
-      if (d && req.method === 'POST') {
-        const body = await readJson(req);
-        const result = decideSubmission(store, who.userId, d[1], body && body.decision, (body && body.device) || 'phone');
-        return send(res, result ? 200 : 404, result || { error: 'no submission with that id' });
+      if (url.pathname.startsWith('/v1/submissions')) {
+        const body = req.method === 'POST' ? await readJson(req) : {};
+        const r = phoneRoute(store, who.userId, { method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body });
+        return send(res, r.status, r.body);
       }
       const m = url.pathname.match(/^\/v1\/commands\/(cmd_[\w-]+)$/);
       if (m && req.method === 'POST') {

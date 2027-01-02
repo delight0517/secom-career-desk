@@ -86,3 +86,17 @@ test('reject queues nothing; bad packets are refused', async () => {
     await assert.rejects(s.mcp('prepare_submission', { applicationId: 'app-1', method: 'email', to: 'a@b.co', body: 'x', attachments: ['missing'] }), /자료실/);
   } finally { await s.close(); }
 });
+
+test('phone records the send after approval and the application moves to 지원 완료', async () => {
+  const s = await setup();
+  try {
+    const p = await s.mcp('prepare_submission', { applicationId: 'app-1', method: 'email', to: 'jobs@example.com', body: '지원합니다.' });
+    assert.equal((await s.call(`/v1/submissions/${p.id}/result`, s.t.phone, 'POST', { result: '접수함' })).status, 409, 'not before approval');
+    await s.call(`/v1/submissions/${p.id}/decision`, s.t.phone, 'POST', { decision: 'approve' });
+    assert.equal((await s.call(`/v1/submissions/${p.id}/result`, s.t.agent, 'POST', { result: '접수함' })).status, 403, 'agent cannot record it');
+    assert.equal((await s.call(`/v1/submissions/${p.id}/result`, s.t.phone, 'POST', { result: 'done' })).status, 400);
+    const r = await s.call(`/v1/submissions/${p.id}/result`, s.t.phone, 'POST', { result: '접수함' });
+    assert.equal(r.body.state, '접수함');
+    assert.equal(s.store.get(s.user.id, 'application', 'app-1').data.status, '지원 완료');
+  } finally { await s.close(); }
+});
