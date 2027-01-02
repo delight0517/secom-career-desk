@@ -2,18 +2,21 @@
 (() => {
   const { DAYS, SLOTS, overlap, parse, busyFrom } = window.SecomShift;
   const { match } = window.SecomMatch;
+  const F = window.SecomFind;
   const KEY = 'secom-alba-web-v1';
   const STATUSES = ['관심', '지원 준비', '지원 완료', '면접', '합격', '불합격', '포기'];
   const $ = (s, el = document) => el.querySelector(s);
   const view = $('#view');
-  const empty = () => ({ items: [], busy: [], area: '', me: '', keywords: '' });
+  const empty = () => ({ items: [], busy: [], area: '', me: '', keywords: '', job: '', condition: '보통', portfolio: [] });
 
   // 가져온 파일도 화면에 그대로 쓰이므로 모양을 맞춰서만 받습니다.
   const text = (v, n = 4000) => typeof v === 'string' ? v.slice(0, n) : '';
   function clean(raw) {
     const d = empty();
     if (!raw || !Array.isArray(raw.items)) throw new Error('bad');
-    d.area = text(raw.area, 60); d.me = text(raw.me, 300); d.keywords = text(raw.keywords, 300);
+    d.area = text(raw.area, 60); d.me = text(raw.me, 300); d.keywords = text(raw.keywords, 300); d.job = text(raw.job, 60);
+    d.condition = F.CONDITIONS[raw.condition] ? raw.condition : '보통';
+    d.portfolio = (Array.isArray(raw.portfolio) ? raw.portfolio : []).filter(l => l && F.isHttps(l.url)).slice(0, 10).map(l => ({ label: text(l.label, 40), url: text(l.url, 500) }));
     d.busy = (Array.isArray(raw.busy) ? raw.busy : []).filter(k => /^[0-6]-[0-3]$/.test(k));
     d.items = raw.items.filter(x => x && typeof x === 'object').map(x => {
       const item = { id: text(x.id, 40).replace(/[^\w-]/g, '') || newId(), genre: '알바', status: STATUSES.includes(x.status) ? x.status : '관심' };
@@ -47,6 +50,53 @@
   }
 
   const screens = {
+    find() {
+      const q = F.query({ area: data.area, job: data.job, condition: data.condition, busy: data.busy });
+      const top = F.rank(data.items, { busy: data.busy, condition: data.condition, overlap, matchCount: i => match(i, data.keywords).length }).slice(0, 3);
+      view.innerHTML = `<h1>알바 찾기</h1>
+        <div class="card"><label>오늘 컨디션</label><div class="btns">${Object.keys(F.CONDITIONS).map(c => `<button data-cond="${c}" aria-pressed="${data.condition === c}">${c}</button>`).join('')}</div>
+          <p class="sub">${esc(F.CONDITIONS[data.condition].note)} 비어 있는 시간은 [내 시간]에서 읽어요.</p>
+          <label for="fArea" style="margin-top:10px">동네</label><input id="fArea" maxlength="60" value="${esc(data.area)}" placeholder="예: 조치원">
+          <label for="fJob">하고 싶은 일</label><input id="fJob" maxlength="60" value="${esc(data.job)}" placeholder="예: 카페, 촬영 보조, 편의점">
+          <p class="sub">검색어: <b id="fq">${esc(q) || '(동네나 일을 넣어 주세요)'}</b></p>
+          <div class="btns" id="fLinks">${F.links(q).map(l => `<a class="btn" target="_blank" rel="noopener" href="${esc(l.url)}">${esc(l.name)}</a>`).join('')}</div>
+          <p class="sub">각 사이트 검색이 열려요. 로그인·지원 버튼은 그 사이트에서 직접 눌러요. 마음에 드는 공고는 [공고 추가]에 붙여넣어 두면 여기서 순서를 매겨 줘요.</p></div>
+        <h2>오늘 지원하기 좋은 공고</h2>
+        ${top.length ? top.map(r => `<div class="card"><div class="row"><b>${esc(r.item.company || '가게 이름 없음')} ${esc(r.item.role || '')}</b><button data-open="${esc(r.item.id)}">열기</button></div><p class="sub">${esc(r.why.join(' · ') || '정보가 더 있으면 순서가 정확해져요')}</p>${safeLink(r.item.link) ? `<a class="btn" target="_blank" rel="noopener" href="${esc(safeLink(r.item.link))}">공고 열기</a>` : ''}</div>`).join('') : '<div class="card sub">아직 저장한 공고가 없어요. 위 사이트에서 찾은 공고 글을 [공고 추가]에 붙여넣어요.</div>'}`;
+      view.querySelectorAll('[data-cond]').forEach(b => b.onclick = () => { data.condition = b.dataset.cond; save(); go('find'); });
+      const refresh = () => { const nq = F.query({ area: data.area, job: data.job, condition: data.condition, busy: data.busy }); $('#fq', view).textContent = nq || '(동네나 일을 넣어 주세요)'; $('#fLinks', view).querySelectorAll('a').forEach((a, i) => { a.href = F.links(nq)[i].url; }); };
+      $('#fArea', view).oninput = e => { data.area = e.target.value; save(); refresh(); };
+      $('#fJob', view).oninput = e => { data.job = e.target.value; save(); refresh(); };
+    },
+    mail() {
+      const opts = data.items.filter(i => !['불합격', '포기'].includes(i.status));
+      view.innerHTML = `<h1>포폴·메일</h1>
+        <div class="card"><b>내 포폴 링크</b><p class="sub">지원 메일에 붙어요. https 링크만 넣을 수 있어요.</p>
+          ${data.portfolio.map((l, i) => `<div class="row"><span>${esc(l.label || '링크')} <span class="sub">${esc(l.url)}</span></span><button data-del="${i}">빼기</button></div>`).join('') || '<p class="sub">아직 없어요.</p>'}
+          <label for="pLabel" style="margin-top:10px">이름</label><input id="pLabel" maxlength="40" placeholder="예: 포트폴리오 사이트, ArtStation">
+          <label for="pUrl">주소</label><input id="pUrl" maxlength="500" inputmode="url" placeholder="https://">
+          <button id="pAdd">링크 더하기</button><p class="sub" id="pMsg"></p></div>
+        <div class="card"><b>지원 메일 초안</b>
+          <label for="mItem" style="margin-top:8px">어느 공고?</label><select id="mItem"><option value="">직접 쓰기</option>${opts.map(i => `<option value="${esc(i.id)}">${esc(i.company || '가게 이름 없음')} ${esc(i.role || '')}</option>`).join('')}</select>
+          <label for="mTo">받는 주소 (공고에 적힌 메일)</label><input id="mTo" inputmode="email" maxlength="254" placeholder="jobs@example.com">
+          <label for="mIntro">한두 줄 소개</label><textarea id="mIntro" rows="3" maxlength="600" placeholder="예: 주말 오후에 일할 수 있고, 카페 경험이 6개월 있어요.">${esc(data.me)}</textarea>
+          <button class="pri" id="mMake">메일 앱에서 열기</button><p class="sub" id="mMsg">메일 앱에 초안이 열리고, 보내기는 근후 님이 직접 눌러요.</p></div>
+        <div class="card"><b>GPT·Claude가 보내 주는 지원</b><p class="sub">세콤 플러그인으로 연결한 GPT·Claude가 지원 내용을 만들면, 이 앱의 승인함에서 근후 님이 승인한 것만 접수돼요. 승인함 화면은 준비 중이에요.</p></div>`;
+      view.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { data.portfolio.splice(Number(b.dataset.del), 1); save(); go('mail'); });
+      $('#pAdd', view).onclick = () => {
+        const url = $('#pUrl', view).value.trim();
+        if (!F.isHttps(url)) { $('#pMsg', view).textContent = 'https://로 시작하는 주소를 넣어 주세요.'; return; }
+        data.portfolio.push({ label: $('#pLabel', view).value.trim().slice(0, 40), url: url.slice(0, 500) }); data.portfolio = data.portfolio.slice(0, 10); save(); go('mail');
+      };
+      $('#mMake', view).onclick = () => {
+        const item = data.items.find(i => i.id === $('#mItem', view).value) || {};
+        try {
+          const d = F.mailDraft({ to: $('#mTo', view).value, company: item.company, role: item.role, me: data.me, intro: $('#mIntro', view).value, links: data.portfolio });
+          location.href = d.url;
+          if (item.id && item.status === '관심') { item.status = '지원 준비'; save(); }
+        } catch (e) { $('#mMsg', view).textContent = e.message; }
+      };
+    },
     home() {
       const s = window.SecomAlba.summarize(data.items);
       const f = s.funnel;
@@ -154,6 +204,7 @@
 
     data() {
       view.innerHTML = `<h1>내 데이터</h1>
+        <div class="card"><b>PC 세콤 기능 대조표</b><p class="sub">웹에 들어온 것 ✓, 준비 중 ○</p>${F.FEATURES.map(([n, st]) => `<div>${st === 'web' ? '✓' : '○'} ${esc(n)}</div>`).join('')}</div>
         <div class="card"><b>어디에 있나요</b><p>이 기기, 이 브라우저 안에만 있어요. 서버로 보내지 않고 AI도 읽지 않아요. PC 세콤과는 아직 자동으로 맞춰지지 않아요.</p><p class="sub">브라우저 기록을 지우면 함께 사라질 수 있으니 가끔 내보내 두세요.</p></div>
         <div class="card"><div class="btns"><button id="exp">전부 내보내기</button><button id="imp">가져오기</button><button id="wipe" style="color:var(--bad)">전부 삭제</button></div><input id="file" type="file" accept="application/json,.json" hidden><p class="sub" id="dataMsg"></p></div>`;
       $('#exp', view).onclick = () => {
