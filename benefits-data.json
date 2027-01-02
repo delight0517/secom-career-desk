@@ -1,0 +1,99 @@
+{
+  "updated": "2027-01-02",
+  "programs": [
+    {
+      "id": "national-scholarship-2027-1",
+      "name": "국가장학금 1차 (국가근로장학금도 함께)",
+      "gives": "지원구간에 따라 등록금 전액부터 학기당 50만 원까지",
+      "need": { "student": true },
+      "check": ["학자금 지원구간(소득)", "재학생은 1차 신청이 원칙. 2차로 받는 것은 재학 중 2번까지"],
+      "from": "2026-11-24",
+      "until": "2027-01-07T18:00:00+09:00",
+      "when": "2027년 1월 7일(목) 오후 6시 마감",
+      "source": "https://www.kosaf.go.kr/ko/notice.do?mode=view&seqNo=21553",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "youth-rent",
+      "name": "청년월세 지원",
+      "gives": "월 최대 20만 원, 최대 2년",
+      "need": { "ageMin": 18, "ageMax": 34, "housing": ["월세", "반전세"], "apart": true, "noHome": true },
+      "check": ["소득·재산 기준 (2026년: 본인 중위소득 60% 이하·재산 1억 2,200만 원 이하, 부모 가구 100% 이하·4억 7,000만 원 이하. 2027년은 소득 기준 완화 예정)"],
+      "when": "2027년 신청 일정 발표 전 (2026년은 3월 30일~5월 29일). 18~34세 확대는 2027년 예산 내용",
+      "source": "https://www.korea.kr/news/policyNewsView.do?newsId=148977643",
+      "more": ["https://www.korea.kr/news/policyNewsView.do?newsId=148961039", "https://www.korea.kr/news/policyNewsView.do?newsId=148979056"],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "housing-allowance-youth-split",
+      "name": "주거급여 청년 분리지급",
+      "gives": "부모와 따로 사는 청년 몫의 임차료를 따로 지급",
+      "need": { "ageMin": 19, "ageMax": 29, "housing": ["월세", "반전세", "전세"], "apart": true },
+      "check": ["부모 가구가 주거급여 대상이어야 해요 (2027년 기준 중위소득 48% 이하: 1인 131만 3,300원, 4인 332만 6,345원)", "미혼"],
+      "when": "정해진 마감 없음. 복지로 또는 행정복지센터",
+      "source": "https://www.korea.kr/multi/visualNewsView.do?newsId=148968971",
+      "more": ["https://m.korea.kr/special/policyFocusView.do?newsId=148883997&pageIndex=1&pkgId=49500649"],
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "sejong-deposit-interest",
+      "name": "세종 청년 임차보증금 이자지원",
+      "gives": "대출 1억 원 한도, 이자 연 4.1%p 지원 (최장 6년)",
+      "need": { "ageMin": 19, "ageMax": 39, "region": ["세종"], "housing": ["전세", "반전세"], "noHome": true },
+      "check": ["2024년 6월 기사 기준이라 지금도 모집하는지 먼저 확인", "순수 월세는 대상 아님", "소득 요건, 보증금 2억 원 이하(미혼)", "문의 044-300-6033"],
+      "when": "당시 매월 1~10일 정부24 접수 (인원 차면 조기 마감)",
+      "source": "http://news.sejong.go.kr/news/articleView.html?idxno=3997",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "deposit-guarantee-fee",
+      "name": "전세보증금 반환보증 보증료 지원",
+      "gives": "낸 보증료를 청년은 최대 40만 원까지 돌려받음",
+      "need": { "housing": ["전세", "반전세"] },
+      "check": ["보증에 가입하고 보증료를 낸 경우만", "청년 나이는 지역 조례에 따름", "지역 예산이 떨어지면 못 받을 수 있음"],
+      "when": "정해진 마감 확인 안 됨",
+      "source": "https://www.khug.or.kr/jeonse/web/s05/s050601.jsp",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "k-pass",
+      "name": "모두의 카드 (K-패스) 청년",
+      "gives": "대중교통비 환급 (청년 기본형 30%)",
+      "need": { "ageMin": 19, "ageMax": 34 },
+      "check": ["K-패스 앱이나 홈페이지에서 가입하고 카드 등록"],
+      "when": "언제든 가입 (2026년 2월 안내 기준)",
+      "source": "https://www.korea.kr/news/policyNewsView.do?newsId=148958934",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "youth-culture-pass-2027",
+      "name": "청년문화패스",
+      "gives": "비수도권 15만 원, 수도권 10만 원",
+      "need": { "ageMin": 19, "ageMax": 34 },
+      "check": ["2026년 9월 예산안 기준이라 확정 공고를 확인"],
+      "when": "2027년 신청 시작일 발표 전",
+      "source": "https://www.korea.kr/news/policyNewsView.do?newsId=148971276",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "exam-fee",
+      "name": "국가기술자격 응시료 지원",
+      "gives": "응시료 50%, 1년에 3번까지",
+      "need": { "ageMax": 34 },
+      "check": ["2025년 3월 기사 기준이라 Q-net에서 올해 조건 확인"],
+      "when": "원서 접수할 때 선택. 예산이 떨어지면 끝",
+      "source": "https://www.korea.kr/multi/visualNewsView.do?newsId=148940527",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "youth-savings",
+      "name": "청년내일저축계좌",
+      "gives": "매달 10만 원 이상 저축하면 나라가 30만 원을 보탬",
+      "need": {},
+      "check": ["일하는 저소득 청년만", "나이·소득 기준", "2027년 모집 일정 발표 전"],
+      "when": "2027년 모집 일정 발표 전",
+      "source": "https://www.korea.kr/news/policyNewsView.do?newsId=148979056",
+      "checked": "2027-01-02"
+    }
+  ]
+}
